@@ -1,4 +1,4 @@
-/* Atlas světového hospodářství – výukový kurz (vanilla JS, bez build kroku) */
+/* Geografie světového hospodářství – výukový kurz (vanilla JS, bez build kroku) */
 (() => {
   'use strict';
 
@@ -165,7 +165,7 @@
     const sub = h('p', { class: 'muted' });
     const draw = () => {
       title.textContent = mode === 'in' ? 'Přihlášení' : 'Nový účet';
-      sub.textContent = mode === 'in' ? 'Pokrok se ukládá do účtu a je stejný na iPadu, telefonu i počítači.' : 'Stačí e-mail a heslo (aspoň 6 znaků). Pokrok se pak bude ukládat do účtu.';
+      sub.textContent = 'Účet slouží k synchronizaci pokroku.';
       submit.textContent = mode === 'in' ? 'Přihlásit' : 'Vytvořit účet';
       swap.textContent = mode === 'in' ? 'Vytvořit nový účet' : 'Už mám účet';
       pass.autocomplete = mode === 'in' ? 'current-password' : 'new-password';
@@ -351,9 +351,9 @@
     const st = streak();
     const lastTest = S.tests[S.tests.length - 1];
     const wrap = h('div', { class: 'wrap' },
-      h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Geografie světového hospodářství · 2SE102'), h('h1', null, 'Příprava na průběžný test')),
+      h('div', { class: 'page-head' }, h('h1', null, 'Příprava na průběžný test')),
       h('section', { class: 'hero' },
-        h('div', { class: 'card next-step' }, h('span', { class: 'eyebrow' }, 'Doporučený další krok · ' + ns.e), h('h3', null, ns.t), h('p', null, ns.p), h('a', { class: 'btn', href: '#' + ns.href }, ns.b, icon('right'))),
+        h('div', { class: 'card next-step' }, h('span', { class: 'eyebrow' }, 'Doporučený další krok'), h('h3', null, ns.t), h('p', null, ns.p), h('a', { class: 'btn', href: '#' + ns.href }, ns.b, icon('right'))),
         h('div', { class: 'card countdown' },
           days != null && days >= 0
             ? [h('span', { class: 'eyebrow' }, 'Do testu zbývá'), h('div', { class: 'big' }, days), h('span', { class: 'muted' }, plural(days, 'den', 'dny', 'dní') + ' · ' + new Date(S.settings.testDate).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'long' }))]
@@ -986,7 +986,7 @@
   }
   function viewMap(main) {
     let alive = true;
-    const wrap = h('div', { class: 'wrap wide' }, h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Znalost politické mapy světa'), h('h1', null, 'Mapa světa')));
+    const wrap = h('div', { class: 'wrap map-wrap' }, h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Znalost politické mapy světa'), h('h1', null, 'Mapa světa')));
     main.append(wrap);
     if (!window.d3 || !window.topojson) { wrap.append(h('div', { class: 'card empty' }, 'Mapu se nepodařilo načíst. Zkontroluj připojení k internetu a obnov stránku.')); return null; }
     const modeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Režim' });

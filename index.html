@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Geografie">
 <meta name="robots" content="noindex">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<title>Atlas světového hospodářství</title>
+<title>Geografie světového hospodářství</title>
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
 <body>
@@ -422,8 +422,10 @@ a.tile:active { transform: scale(.97); }
 .boxes span { font-size: .68rem; color: var(--ink-2); }
 
 /* Map */
-.map-shell { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
-@media (max-width: 1100px) { .map-shell { grid-template-columns: minmax(0, 1fr); } }
+/* map page: the map takes the whole content width (and at most the screen height), its panels sit below it */
+.wrap.map-wrap { max-width: none; }
+.map-shell { display: flex; flex-direction: column; gap: 16px; }
+.map-shell .map-box { max-height: calc(100svh - 120px); }
 .map-box { position: relative; background: var(--sea); border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); aspect-ratio: 16 / 9.4; max-width: 100%; touch-action: none; }
 /* phones / narrow portrait: tall box, the map fills it north to south and pans sideways */
 @media (max-width: 700px) { .map-box { aspect-ratio: auto; height: min(64svh, 620px); min-height: 340px; } }
@@ -459,7 +461,7 @@ a.tile:active { transform: scale(.97); }
 .map-prompt > * { pointer-events: auto; }
 .map-prompt .q { border-radius: 16px; padding: 8px 16px; font-family: var(--f-display); font-weight: 750; font-size: var(--t-lg); letter-spacing: -.01em; }
 .map-prompt .score { border-radius: 999px; padding: 6px 12px; }
-.map-side { display: flex; flex-direction: column; gap: 14px; }
+.map-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; align-items: start; }
 .map-side .opts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
 .map-side .opt { min-height: 50px; padding: 10px 14px; }
 .map-msg { min-height: 24px; font-weight: 650; }
@@ -557,7 +559,7 @@ a.tile:active { transform: scale(.97); }
   <aside class="side" aria-label="Hlavní navigace">
     <div class="brand">
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="bm-tile" width="32" height="32" rx="7"/><g class="bm-pin" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4) scale(1.2)"><path d="M10.773 17.108C13.324 14.866 15.375 12.361 15.375 9C15.375 6.031 12.969 3.625 10 3.625C7.031 3.625 4.625 6.031 4.625 9C4.625 12.361 6.676 14.866 9.227 17.108C9.448 17.281 9.72 17.375 10 17.375C10.28 17.375 10.552 17.281 10.773 17.108Z"/><circle cx="10" cy="9" r="1.75"/></g></svg>
-      <div><b>Atlas světového hospodářství</b><span>2SE102 · průběžný test</span></div>
+      <div><b>Geografie světového hospodářství</b></div>
     </div>
     <nav id="sidenav" class="stack" style="gap:2px"></nav>
     <div class="side-foot">
@@ -567,7 +569,7 @@ a.tile:active { transform: scale(.97); }
   <header class="topbar">
     <div class="brand">
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="bm-tile" width="32" height="32" rx="7"/><g class="bm-pin" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4) scale(1.2)"><path d="M10.773 17.108C13.324 14.866 15.375 12.361 15.375 9C15.375 6.031 12.969 3.625 10 3.625C7.031 3.625 4.625 6.031 4.625 9C4.625 12.361 6.676 14.866 9.227 17.108C9.448 17.281 9.72 17.375 10 17.375C10.28 17.375 10.552 17.281 10.773 17.108Z"/><circle cx="10" cy="9" r="1.75"/></g></svg>
-      <div><b>Atlas světového hospodářství</b></div>
+      <div><b>Geografie světového hospodářství</b></div>
     </div>
     <div class="sync" id="sync-top"><i></i><span></span></div>
   </header>
