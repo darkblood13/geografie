@@ -205,14 +205,34 @@
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
   const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const platform = () => { const ua = navigator.userAgent; if (/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios'; if (/Android/.test(ua)) return 'android'; return 'pc'; };
+  // icons of the real browser buttons: Material Symbols by Google, Apache License 2.0 (fonts.google.com/icons)
+  const UI_ICON = {"ios_share":"M220-80q-24 0-42-18t-18-42v-469q0-24 18-42t42-18h169v60H220v469h520v-469H569v-60h171q24 0 42 18t18 42v469q0 24-18 42t-42 18H220Zm229-267v-457l-88 88-43-43 161-161 161 161-43 43-88-88v457h-60Z","add_box":"M450-280h60v-170h170v-60H510v-170h-60v170H280v60h170v170ZM180-120q-24 0-42-18t-18-42v-600q0-24 18-42t42-18h600q24 0 42 18t18 42v600q0 24-18 42t-42 18H180Zm0-60h600v-600H180v600Zm0-600v600-600Z","more_vert":"M479.86-160Q460-160 446-174.14t-14-34Q432-228 446.14-242t34-14Q500-256 514-241.86t14 34Q528-188 513.86-174t-34 14Zm0-272Q460-432 446-446.14t-14-34Q432-500 446.14-514t34-14Q500-528 514-513.86t14 34Q528-460 513.86-446t-34 14Zm0-272Q460-704 446-718.14t-14-34Q432-772 446.14-786t34-14Q500-800 514-785.86t14 34Q528-732 513.86-718t-34 14Z","mobile_arrow_down":"M260-40q-24.75 0-42.37-17.63Q200-75.25 200-100v-760q0-24 18-42t42-18h438q24.75 0 42.38 17.62Q758-884.75 758-860v150q18 3 30 16.95 12 13.96 12 31.63V-587q0 19-12 33t-30 17v437q0 24.75-17.62 42.37Q722.75-40 698-40H260Zm0-60h438v-760H260v760Zm0 0v-760 760Zm220-218 155-155-43-43-82 82v-194h-60v194l-82-82-43 43 155 155Z","install_desktop":"M330-120v-80H140q-24 0-42-18t-18-42v-520q0-24 18-42t42-18h360v60H140v520h680v-140h60v140q0 24-18 42t-42 18H630v80H330Zm350-294L494-600l42-42 114 114v-312h60v312l114-114 42 42-186 186Z","more_horiz":"M207.86-432Q188-432 174-446.14t-14-34Q160-500 174.14-514t34-14Q228-528 242-513.86t14 34Q256-460 241.86-446t-34 14Zm272 0Q460-432 446-446.14t-14-34Q432-500 446.14-514t34-14Q500-528 514-513.86t14 34Q528-460 513.86-446t-34 14Zm272 0Q732-432 718-446.14t-14-34Q704-500 718.14-514t34-14Q772-528 786-513.86t14 34Q800-460 785.86-446t-34 14Z"};
+  const uiIcon = (n) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<path fill="currentColor" d="' + UI_ICON[n] + '"/>'; return s; };
+  // a step is a list of parts: plain text, or [icon, label] drawn like the real button
+  const key = (ic, label) => h('span', { class: 'ui-key' }, ic ? uiIcon(ic) : null, label || null);
   function installGuide() {
     const steps = {
-      ios: ['iPhone a iPad (Safari)', ['Dole (na iPadu nahoře) klepni na tlačítko Sdílet – čtvereček se šipkou nahoru.', 'Sjeď níž a vyber „Přidat na plochu“.', 'Vpravo nahoře potvrď „Přidat“. Na ploše se objeví ikonka se špendlíkem.']],
-      android: ['Android (Chrome)', ['Vpravo nahoře klepni na tři tečky ⋮.', 'Vyber „Přidat na plochu“ nebo „Instalovat aplikaci“.', 'Potvrď „Instalovat“. Ikonka se objeví na ploše.']],
-      pc: ['Počítač (Chrome nebo Edge)', ['Vpravo v adresním řádku klikni na ikonku instalace (monitor se šipkou).', 'Případně v menu ⋮: Chrome → „Uložit a sdílet“ → „Nainstalovat stránku jako aplikaci“, Edge → „Aplikace“ → „Nainstalovat tento web jako aplikaci“.', 'Kurz se pak otevírá ve vlastním okně a je v nabídce Start.']],
+      ios: ['iPhone a iPad', 'Safari', [
+        ['Klepni na', ['ios_share', 'Sdílet'], 'dole na liště (na iPadu vpravo nahoře). V novém Safari je schované pod', ['more_horiz', null], '.'],
+        ['Sjeď dolů a vyber', ['add_box', 'Přidat na plochu'], '.'],
+        ['Vpravo nahoře potvrď', [null, 'Přidat'], '. Na ploše přibude ikonka se špendlíkem.'],
+      ]],
+      android: ['Android', 'Chrome', [
+        ['Vpravo nahoře klepni na', ['more_vert', null], '.'],
+        ['Vyber', ['mobile_arrow_down', 'Přidat na plochu'], 'nebo', ['mobile_arrow_down', 'Instalovat aplikaci'], '.'],
+        ['Potvrď', [null, 'Instalovat'], '. Ikonka se objeví na ploše.'],
+      ]],
+      pc: ['Počítač', 'Chrome nebo Edge', [
+        ['Vpravo v adresním řádku klikni na', ['install_desktop', null], '.'],
+        ['Když tam není, otevři', ['more_vert', null], '(v Edgi', ['more_horiz', null], ') → „Uložit a sdílet“ → „Nainstalovat stránku jako aplikaci“ (v Edgi „Aplikace“ → „Nainstalovat tento web jako aplikaci“).'],
+        ['Potvrď', [null, 'Nainstalovat'], '. Kurz se pak otevírá ve vlastním okně.'],
+      ]],
     };
     const mine = platform();
-    const block = (key) => h('div', { class: 'stack guide-step' }, h('b', null, steps[key][0]), h('ol', null, steps[key][1].map((t) => h('li', null, t))));
+    const part = (p) => (Array.isArray(p) ? key(p[0], p[1]) : (/^[.,)]/.test(p) ? '' : ' ') + p + (/[(]$/.test(p) ? '' : ' '));
+    const block = (k) => h('div', { class: 'guide-block', 'data-os': k },
+      h('div', { class: 'guide-head' }, h('b', null, steps[k][0]), h('span', { class: 'muted' }, steps[k][1])),
+      h('ol', { class: 'guide-steps' }, steps[k][2].map((st, i) => h('li', null, h('span', { class: 'guide-n' }, i + 1), h('span', { class: 'guide-t' }, st.map(part))))));
     const others = Object.keys(steps).filter((k) => k !== mine);
     return h('div', { class: 'stack', style: 'gap:14px' },
       installEvt ? h('button', { class: 'btn primary', type: 'button', onclick: async () => { installEvt.prompt(); try { await installEvt.userChoice; } catch (e) { /* ignore */ } installEvt = null; } }, 'Nainstalovat na plochu') : null,
