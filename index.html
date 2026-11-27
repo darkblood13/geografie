@@ -107,7 +107,7 @@ body {
 .backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100lvh; z-index: -1; background: var(--tint); pointer-events: none; transition: background-color .4s ease; }
 .backdrop::before {
   content: ""; position: absolute; inset: 0;
-  background: url("assets/bg.webp") center / cover no-repeat;
+  background: url("assets/bg.webp?v=2266dd1b50") center / cover no-repeat;
   filter: grayscale(1) brightness(1.3) contrast(.95);
   mix-blend-mode: var(--tex-blend); opacity: var(--tex-opacity);
 }
@@ -175,13 +175,25 @@ a svg, button svg { width: 18px; height: 18px; flex: none; }
 .sync[data-state="err"] i { background: var(--bad); }
 /* start-up: logo and spinner over the wallpaper until the course, fonts and account are ready */
 html:not(.ready) .app { visibility: hidden; }
-.boot-screen { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 22px; transition: opacity .3s ease; }
+.boot-screen { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 26px; transition: opacity .35s ease; }
 .boot-screen.out { opacity: 0; pointer-events: none; }
-.boot-screen .brand-mark { width: 64px; height: 64px; }
-.boot-screen .boot-msg { max-width: 30ch; text-align: center; color: var(--ink-2); }
-.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: spin .8s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+.boot-screen .boot-msg { max-width: 30ch; text-align: center; color: var(--ink-2); margin: 0; }
+/* loader: a wire globe turning under a bouncing map pin */
+.boot-globe { position: relative; width: 112px; height: 150px; }
+.globe { position: absolute; left: 0; bottom: 0; width: 112px; height: 112px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--surface) 70%, transparent), color-mix(in srgb, var(--accent) 12%, transparent) 70%); overflow: hidden; box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 18%, transparent); }
+.globe i { position: absolute; inset: -2px; border-radius: 50%; border: 1.6px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.globe .m { animation: meridian 2.4s linear infinite; }
+.globe .m2 { animation-delay: -.8s; } .globe .m3 { animation-delay: -1.6s; }
+.globe .lat { inset: auto -2px; height: 0; border-width: 1.6px 0 0; border-radius: 0; }
+.globe .l1 { top: 27%; left: 9%; right: 9%; } .globe .l2 { top: 50%; } .globe .l3 { top: 73%; left: 9%; right: 9%; }
+@keyframes meridian { 0% { transform: scaleX(1); opacity: .25; } 25% { opacity: 1; } 50% { transform: scaleX(0); opacity: .25; } 75% { opacity: 1; } 100% { transform: scaleX(-1); opacity: .25; } }
+.boot-pin { position: absolute; left: 50%; top: 0; width: 46px; height: 46px; margin-left: -23px; color: var(--accent); filter: drop-shadow(0 6px 8px color-mix(in srgb, var(--accent) 35%, transparent)); animation: pinBounce 1.2s cubic-bezier(.45, 0, .55, 1) infinite; transform-origin: 50% 100%; z-index: 2; }
+.boot-pin path { fill: currentColor; } .boot-pin circle { fill: var(--surface); }
+@keyframes pinBounce { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-16px); } 80% { transform: translateY(2px) scaleY(.92); } }
+.boot-text { margin: 0; font-family: var(--f-display); font-weight: 700; letter-spacing: .02em; color: var(--ink-2); }
+.boot-text::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
+@keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+@media (prefers-reduced-motion: reduce) { .globe .m, .boot-pin, .boot-text::after { animation-duration: 4s; } .boot-pin { animation: none; } }
 
 .main { min-width: 0; overflow-x: clip;padding-block: 30px 72px; padding-left: max(18px, env(safe-area-inset-left, 0px)); padding-right: max(18px, env(safe-area-inset-right, 0px)); }
 .wrap { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
@@ -597,7 +609,8 @@ a.tile:active { transform: scale(.97); }
 </style>
 
 <div class="backdrop" aria-hidden="true"></div>
-<div class="boot-screen" id="boot-screen" role="status" aria-label="Načítám kurz"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="bm-tile" width="32" height="32" rx="7"/><g class="bm-pin" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4) scale(1.2)"><path d="M10.773 17.108C13.324 14.866 15.375 12.361 15.375 9C15.375 6.031 12.969 3.625 10 3.625C7.031 3.625 4.625 6.031 4.625 9C4.625 12.361 6.676 14.866 9.227 17.108C9.448 17.281 9.72 17.375 10 17.375C10.28 17.375 10.552 17.281 10.773 17.108Z"/><circle cx="10" cy="9" r="1.75"/></g></svg><div class="spinner"></div></div>
+<div class="boot-screen" id="boot-screen" role="status" aria-label="Načítám kurz"><div class="boot-globe" aria-hidden="true"><div class="globe"><i class="m m1"></i><i class="m m2"></i><i class="m m3"></i><i class="lat l1"></i><i class="lat l2"></i><i class="lat l3"></i></div><svg class="boot-pin" viewBox="4 3 12 15.2"><path d="M10.773 17.108C13.324 14.866 15.375 12.361 15.375 9C15.375 6.031 12.969 3.625 10 3.625C7.031 3.625 4.625 6.031 4.625 9C4.625 12.361 6.676 14.866 9.227 17.108C9.448 17.281 9.72 17.375 10 17.375C10.28 17.375 10.552 17.281 10.773 17.108Z"/><circle cx="10" cy="9" r="2.1"/></svg></div><p class="boot-text">Načítám kurz</p></div>
+<script>/* safety net independent of app.js: the loader never stays longer than 8 s */setTimeout(function(){var r=document.documentElement;if(!r.classList.contains('ready')){r.classList.add('ready');var b=document.getElementById('boot-screen');if(b)b.parentNode.removeChild(b);}},8000);</script>
 <div class="app">
   <aside class="side" aria-label="Hlavní navigace">
     <div class="brand">
@@ -624,9 +637,9 @@ a.tile:active { transform: scale(.97); }
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
-<script src="firebase-config.js"></script>
-<script src="vendor/cloud.js"></script>
-<script src="app.js"></script>
+<script src="firebase-config.js?v=1f4cdc92fd"></script>
+<script src="vendor/cloud.js?v=2e92976af7"></script>
+<script src="app.js?v=a850ea57be"></script>
 
 </body>
 </html>

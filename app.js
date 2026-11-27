@@ -239,10 +239,10 @@
   function appReady() {
     const root = document.documentElement;
     if (root.classList.contains('ready')) return;
-    Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]).then(() => requestAnimationFrame(() => {
-      root.classList.add('ready');
-      const b = $('#boot-screen'); if (b) { b.classList.add('out'); setTimeout(() => b.remove(), 350); }
-    }));
+    let done = false;
+    const go = () => { if (done) return; done = true; root.classList.add('ready'); const b = $('#boot-screen'); if (b) { b.classList.add('out'); setTimeout(() => b.remove(), 400); } };
+    Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]).then(() => setTimeout(go, 30), go);
+    setTimeout(go, 3000);
   }
   function closeAuth() { $('.auth-screen')?.remove(); document.documentElement.classList.remove('auth-open'); }
   async function onUser(user) {
@@ -1025,7 +1025,7 @@
   }
   async function loadWorld() {
     if (WORLD) return WORLD;
-    const res = await fetch('data/world.json');
+    const res = await fetch('data/world.json', { cache: 'no-cache' });
     const topo = await res.json();
     const fc = topojson.feature(topo, topo.objects.countries);
     fc.features.forEach((f) => { f.properties = f.properties || {}; f.iso = f.id; });
@@ -1303,7 +1303,7 @@
   async function boot() {
     loadLocal(); applyTheme();
     try {
-      const res = await fetch('data/course.json');
+      const res = await fetch('data/course.json', { cache: 'no-cache' });
       C = await res.json();
       // no typed (open) answers anywhere: only click/tap question types
       C.topics.forEach((t) => { t.questions = t.questions.filter((q) => q.type !== 'cloze'); });
@@ -1322,5 +1322,7 @@
     if (window.topojson) loadWorld().then(registerMapQuestions).catch(() => {});
     if (window.KurzCloud) { const b = $('#boot'); if (b) b.textContent = 'Přihlašování…'; initSync(); } else { route(); setSync(false); appReady(); }
   }
-  boot();
+  window.addEventListener('error', () => appReady());
+  window.addEventListener('unhandledrejection', () => appReady());
+  boot().catch(() => appReady());
 })();
