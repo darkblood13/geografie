@@ -199,6 +199,42 @@
     document.documentElement.classList.add('auth-open');
     setTimeout(() => email.focus({ preventScroll: true }), 60);
   }
+
+  // ---------- "add to home screen" guide ----------
+  let installEvt = null; // Android/Chrome/Edge offer a direct install prompt
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+  const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const platform = () => { const ua = navigator.userAgent; if (/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios'; if (/Android/.test(ua)) return 'android'; return 'pc'; };
+  function installGuide() {
+    const steps = {
+      ios: ['iPhone a iPad (Safari)', ['Dole (na iPadu nahoře) klepni na tlačítko Sdílet – čtvereček se šipkou nahoru.', 'Sjeď níž a vyber „Přidat na plochu“.', 'Vpravo nahoře potvrď „Přidat“. Na ploše se objeví ikonka se špendlíkem.']],
+      android: ['Android (Chrome)', ['Vpravo nahoře klepni na tři tečky ⋮.', 'Vyber „Přidat na plochu“ nebo „Instalovat aplikaci“.', 'Potvrď „Instalovat“. Ikonka se objeví na ploše.']],
+      pc: ['Počítač (Chrome nebo Edge)', ['Vpravo v adresním řádku klikni na ikonku instalace (monitor se šipkou).', 'Případně v menu ⋮: Chrome → „Uložit a sdílet“ → „Nainstalovat stránku jako aplikaci“, Edge → „Aplikace“ → „Nainstalovat tento web jako aplikaci“.', 'Kurz se pak otevírá ve vlastním okně a je v nabídce Start.']],
+    };
+    const mine = platform();
+    const block = (key) => h('div', { class: 'stack guide-step' }, h('b', null, steps[key][0]), h('ol', null, steps[key][1].map((t) => h('li', null, t))));
+    const others = Object.keys(steps).filter((k) => k !== mine);
+    return h('div', { class: 'stack', style: 'gap:14px' },
+      installEvt ? h('button', { class: 'btn primary', type: 'button', onclick: async () => { installEvt.prompt(); try { await installEvt.userChoice; } catch (e) { /* ignore */ } installEvt = null; } }, 'Nainstalovat na plochu') : null,
+      block(mine),
+      h('details', { class: 'old-import' }, h('summary', null, 'Jiné zařízení'), ...others.map(block)));
+  }
+  function maybeInstallTip() {
+    let seen = false; try { seen = !!localStorage.getItem('gsh-install-tip'); } catch (e) { /* ignore */ }
+    if (seen || isStandalone() || $('.modal')) return;
+    const close = () => { try { localStorage.setItem('gsh-install-tip', '1'); } catch (e) { /* ignore */ } modal.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const modal = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'install-title' },
+      h('div', { class: 'card stack modal-card' },
+        h('span', { class: 'eyebrow' }, 'Tip'),
+        h('h2', { id: 'install-title' }, 'Přidej si kurz na plochu'),
+        h('p', { class: 'muted' }, 'Pak se otevře jedním klepnutím jako aplikace, bez adresního řádku. Návod najdeš i později v Nastavení.'),
+        installGuide(),
+        h('button', { class: 'btn', type: 'button', onclick: close }, 'Rozumím')));
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    document.addEventListener('keydown', onKey);
+    document.body.append(modal);
+  }
   function closeAuth() { $('.auth-screen')?.remove(); document.documentElement.classList.remove('auth-open'); }
   async function onUser(user) {
     if (!user) {
@@ -214,6 +250,7 @@
     const legacy = readLocal(LS_KEY);
     if (legacy) { S = merge(S, legacy); try { localStorage.removeItem(LS_KEY); } catch (e) { /* ignore */ } }
     closeAuth(); applyTheme(); route();
+    setTimeout(maybeInstallTip, 900);
     setSync(false, 'Načítám z účtu…');
     await pushRemote();
     applyTheme(); if (!/^(kviz|test|karticky)/.test(location.hash.slice(1))) route();
@@ -894,6 +931,7 @@
         h('div', { class: 'row' },
           h('button', { class: 'btn', type: 'button', onclick: async (e) => { e.currentTarget.disabled = true; try { await window.KurzCloud.resetPassword(Sync.email); toast('Odkaz na nové heslo je v e-mailu'); } catch (err) { toast(err.message); e.currentTarget.disabled = false; } } }, 'Změnit heslo e-mailem'),
           h('button', { class: 'btn', type: 'button', onclick: async () => { clearTimeout(Sync.timer); if (Sync.uid) { try { await pushRemote(); } catch (err) { /* ignore */ } try { localStorage.removeItem(lsKey()); } catch (err) { /* ignore */ } } location.hash = 'domu'; await window.KurzCloud.signOut(); } }, 'Odhlásit')),
+        h('details', { class: 'old-import' }, h('summary', null, 'Jak přidat kurz na plochu'), installGuide()),
         h('details', { class: 'old-import' }, h('summary', null, 'Přenést pokrok ze staré verze kurzu'),
           h('p', { class: 'muted' }, 'Ve staré verzi otevři Nastavení → „Vytvořit kód pokroku“, kód sem vlož a potvrď.'),
           imp, h('div', null, h('button', { class: 'btn', type: 'button', onclick: () => { try { const other = JSON.parse(decodeURIComponent(escape(atob(imp.value.trim())))); S = merge(S, Object.assign(blank(), other)); save(); toast('Pokrok přenesen'); go('domu'); } catch (e) { toast('Kód se nepodařilo načíst. Zkontroluj, že je celý.'); } } }, 'Přenést pokrok'))))
@@ -1001,7 +1039,20 @@
 
     let svg, g, paths, dots, zoom, projection, pathGen, W = 960, H = 560;
     let onPick = () => {};
+    let onClose = () => {};
     const prompt = h('div', { class: 'map-prompt' });
+    // live content (tapped state, answers, feedback) sits over the bottom of the map so it is always in view, also on phones
+    const sheet = h('div', { class: 'map-sheet', hidden: true });
+    new MutationObserver(() => {
+      const was = sheet.hidden;
+      sheet.hidden = !sheet.textContent.trim() && !sheet.querySelector('button');
+      // on a phone the bottom of the map can sit under the tab bar: scroll just enough to show the panel
+      if (was && !sheet.hidden) requestAnimationFrame(() => {
+        const bar = $('.tabbar'); const barTop = bar && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().top : innerHeight;
+        const over = sheet.getBoundingClientRect().bottom - (barTop - 10);
+        if (over > 0) window.scrollBy({ top: over, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      });
+    }).observe(sheet, { childList: true, subtree: true, characterData: true });
     loadWorld().then((world) => {
       if (!alive) return;
       box.replaceChildren();
@@ -1039,7 +1090,7 @@
         .on('zoom', (ev) => { g.attr('transform', ev.transform); dots.attr('r', 4 / Math.sqrt(ev.transform.k)); g.selectAll('.pin').attr('r', 9 / Math.sqrt(ev.transform.k)); if (ev.sourceEvent && startXY && ev.sourceEvent.clientX != null && Math.hypot(ev.sourceEvent.clientX - startXY[0], ev.sourceEvent.clientY - startXY[1]) > 6) moved = true; if (ev.sourceEvent && ev.sourceEvent.type === 'wheel') moved = true; })
         .on('end', () => { setTimeout(() => (moved = false), 0); });
       svg.call(zoom).on('dblclick.zoom', null);
-      box.append(prompt, h('div', { class: 'map-tools' },
+      box.append(prompt, sheet, h('div', { class: 'map-tools' },
         h('button', { type: 'button', 'aria-label': 'Přiblížit', onclick: () => svg.transition().duration(250).call(zoom.scaleBy, 1.6) }, '+'),
         h('button', { type: 'button', 'aria-label': 'Oddálit', onclick: () => svg.transition().duration(250).call(zoom.scaleBy, 1 / 1.6) }, '−'),
         h('button', { type: 'button', 'aria-label': 'Celý svět', onclick: () => resetZoom() }, '⟲')));
@@ -1076,26 +1127,24 @@
     const regionChips = (onChange) => h('div', { class: 'chips' }, REGIONS.map(([v, l]) => { const b = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(v === region) }, l); b.addEventListener('click', () => { region = v; $$('.chip', b.parentNode).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); onChange(); }); return b; }));
 
     function infoCard(f) {
-      if (!f) return h('div', { class: 'card info stack' }, h('p', { class: 'muted' }, 'Klepni na stát a zobrazí se informace o něm. Mapu můžeš přibližovat prsty nebo kolečkem myši.'));
       const p = f.properties;
-      return h('div', { class: 'card info stack' }, h('h3', null, p.n), h('dl', null, h('dt', null, 'Region'), h('dd', null, [p.r, p.s].filter(Boolean).join(' · ')), h('dt', null, 'Skupiny'), h('dd', null, (p.g || []).length ? (p.g || []).map((x) => GROUPS.find((y) => y[0] === x)?.[1]).join(', ') : '–')));
+      return h('div', { class: 'info stack' }, h('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:nowrap' }, h('h3', null, p.n || 'Území'), h('button', { class: 'sheet-x', type: 'button', 'aria-label': 'Zavřít', onclick: () => { sheet.replaceChildren(); onClose(); } }, '✕')), h('dl', null, h('dt', null, 'Region'), h('dd', null, [p.r, p.s].filter(Boolean).join(' · ')), h('dt', null, 'Skupiny'), h('dd', null, (p.g || []).length ? (p.g || []).map((x) => GROUPS.find((y) => y[0] === x)?.[1]).join(', ') : '–')));
     }
 
     let setupTok = 0;
     function setup() {
       const tok = ++setupTok;
       if (!paths) return;
-      prompt.replaceChildren(); side.replaceChildren(); onPick = () => {}; setPin(null);
+      prompt.replaceChildren(); side.replaceChildren(); sheet.replaceChildren(); onPick = () => {}; onClose = () => {}; setPin(null);
       if (mode === 'explore') {
         let grp = '';
-        const info = h('div');
         const ginfo = h('p', { class: 'muted', style: 'font-size:var(--t-sm)' });
         const paint = (sel) => setCls((d) => [grp === 'reg6' ? regCls(d) : grp && (d.properties.g || []).includes(grp) ? 'member' : '', sel && d.iso === sel ? 'hl' : ''].join(' '));
         const chips = h('div', { class: 'chips' }, [['', 'Bez skupiny'], ['reg6', '6 regionů'], ...GROUPS].map(([v, l]) => { const b = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(v === grp) }, l); b.addEventListener('click', () => { grp = v; $$('.chip', chips).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); ginfo.replaceChildren(v === 'reg6' ? regLegend() : v ? GROUP_INFO[v] : ''); paint(); }); return b; }));
-        side.append(h('div', { class: 'card stack' }, h('b', null, 'Zvýraznit skupinu států'), chips, ginfo), info);
-        info.append(infoCard(null));
+        side.append(h('div', { class: 'card stack' }, h('b', null, 'Zvýraznit skupinu států'), chips, ginfo), h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Klepni na stát a nad mapou se ukáže, do jakého regionu a skupin patří. Mapu můžeš přibližovat prsty nebo kolečkem myši.')));
         paint();
-        onPick = (d) => { info.replaceChildren(infoCard(d)); paint(d.iso); };
+        onPick = (d) => { sheet.replaceChildren(infoCard(d)); paint(d.iso); };
+        onClose = () => paint();
         resetZoom();
       } else if (mode === 'find' || mode === 'name') {
         let target = null, tries = 0, score = 0, asked = 0, roundLen = 10, queue = [];
@@ -1105,7 +1154,8 @@
           queue = shuffle(queue); score = 0; asked = 0; regionFocus(); nextQ();
         };
         const opts = h('div', { class: 'opts' });
-        side.append(h('div', { class: 'card stack' }, h('b', null, 'Oblast'), regionChips(start)), h('div', { class: 'card stack' }, msg, mode === 'name' ? opts : null, h('p', { class: 'muted', style: 'font-size:var(--t-xs)' }, mode === 'find' ? 'Klepni na mapě na hledaný stát. Malé státy jsou označené kroužkem.' : 'Který stát je zvýrazněný?')));
+        sheet.append(msg, mode === 'name' ? opts : '');
+        side.append(h('div', { class: 'card stack' }, h('b', null, 'Oblast'), regionChips(start)), h('div', { class: 'card' }, h('p', { class: 'muted', style: 'font-size:var(--t-sm)' }, mode === 'find' ? 'Klepni na mapě na hledaný stát. Malé státy jsou označené kroužkem.' : 'Který stát je zvýrazněný? Odpověď vyber dole na mapě.')));
         const nextQ = () => {
           if (!queue.length) {
             prompt.replaceChildren(h('div', { class: 'q' }, `Hotovo: ${score} z ${asked}`));
@@ -1202,8 +1252,8 @@
             return b;
           }));
         };
+        sheet.append(msg, opts);
         side.append(
-          h('div', { class: 'card stack' }, msg, opts),
           h('div', { class: 'card stack' }, isReg
             ? [h('b', null, 'Regiony podle přednášky'), h('p', { class: 'muted', style: 'font-size:var(--t-sm)' }, 'Na testu se zařazuje stát do jednoho ze 6 regionů. Pozor na chytáky: Kypr patří do Asie, Mexiko do Latinské Ameriky, Turecko a Kavkaz do Asie, Rusko do Evropy.'), regLegend()]
             : [h('b', null, 'Politická příslušnost území'), h('p', { class: 'muted', style: 'font-size:var(--t-sm)' }, 'Na testu se ptá, kterému státu území patří (příklady z přednášky: Madeira, Aruba, Špicberky, Faerské ostrovy, Nová Kaledonie, Bermudy). Místo ukazuje špendlík.')]));
@@ -1226,7 +1276,8 @@
           paint();
         };
         const chips = h('div', { class: 'chips' }, GROUPS.map(([v, l]) => { const b = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(v === grp) }, l); b.addEventListener('click', () => { grp = v; $$('.chip', chips).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); reset(); }); return b; }));
-        side.append(h('div', { class: 'card stack' }, h('b', null, 'Skupina'), chips), h('div', { class: 'card stack' }, h('p', { class: 'muted', style: 'font-size:var(--t-sm)' }, 'Klepáním označ na mapě všechny členy vybrané skupiny a pak zkontroluj.'), actions, msg));
+        sheet.append(msg, actions);
+        side.append(h('div', { class: 'card stack' }, h('b', null, 'Skupina'), chips), h('div', { class: 'card' }, h('p', { class: 'muted', style: 'font-size:var(--t-sm)' }, 'Klepáním označ na mapě všechny členy vybrané skupiny a pak dole na mapě zkontroluj.')));
         onPick = (d) => { if (checked) return; sel.has(d.iso) ? sel.delete(d.iso) : sel.add(d.iso); $('.score', prompt) && ($('.score', prompt).textContent = `${sel.size} označeno`); paint(); };
         reset();
       }

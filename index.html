@@ -5,9 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#e9c6cb">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Geografie">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="robots" content="noindex">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
 <title>Geografie světového hospodářství</title>
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
@@ -465,6 +470,18 @@ a.tile:active { transform: scale(.97); }
 .map-side .opts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); }
 .map-side .opt { min-height: 50px; padding: 10px 14px; }
 .map-msg { min-height: 24px; font-weight: 650; }
+/* glass panel over the bottom of the map: tapped state, answers, feedback */
+.map-sheet { position: absolute; left: 10px; right: 62px; bottom: 10px; max-width: 460px; max-height: 52%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--r-md, 18px); background: var(--glass-heavy); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); animation: sheetIn .22s var(--ease-out); z-index: 2; overscroll-behavior: contain; }
+.map-sheet[hidden] { display: none; }
+@keyframes sheetIn { from { opacity: 0; transform: translateY(8px); } }
+.map-sheet .map-msg { min-height: 0; }
+.map-sheet .map-msg:empty { display: none; }
+.map-sheet h3 { margin: 0; font-size: 1.15rem; }
+.map-sheet .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.map-sheet .opt { min-height: 44px; padding: 8px 12px; font-size: var(--t-sm); }
+.map-sheet .row { gap: 8px; }
+.sheet-x { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--ink-2); font: inherit; font-size: 14px; cursor: pointer; display: grid; place-items: center; }
+@media (prefers-reduced-motion: reduce) { .map-sheet { animation: none; } }
 .map-msg.ok { color: var(--ok); }
 .map-msg.bad { color: var(--bad); }
 .info dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: var(--t-sm); }
@@ -552,6 +569,15 @@ a.tile:active { transform: scale(.97); }
 .linkish { background: none; border: 0; padding: 8px 4px; color: var(--accent); font: inherit; font-size: var(--t-sm); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .old-import summary { cursor: pointer; color: var(--ink-2); font-size: var(--t-sm); padding: 4px 0; }
 .old-import[open] { display: flex; flex-direction: column; gap: 10px; }
+/* install guide pop-up */
+.modal { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; overflow-y: auto; padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--ink) 28%, transparent); animation: materialize .2s var(--ease-out); }
+.modal-card { width: min(460px, 100%); gap: 12px; }
+.modal { -webkit-backdrop-filter: blur(10px) saturate(120%); backdrop-filter: blur(10px) saturate(120%); background: color-mix(in srgb, var(--tint, #e9c6cb) 45%, rgba(40, 20, 28, .45)); }
+.modal .modal-card, .modal .modal-card::before { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.modal .modal-card { box-shadow: 0 24px 60px rgba(40, 15, 25, .35); }
+.modal-card h2 { margin: 0; }
+.guide-step ol { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; }
+.guide-step li { line-height: 1.45; }
 </style>
 
 <div class="backdrop" aria-hidden="true"></div>
