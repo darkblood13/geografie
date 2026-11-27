@@ -169,6 +169,19 @@ a svg, button svg { width: 18px; height: 18px; flex: none; }
 .sync { display: flex; gap: 8px; align-items: center; font-size: var(--t-xs); color: var(--ink-2); }
 .sync i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); flex: none; }
 .sync[data-on="1"] i { background: var(--ok); }
+/* save status only shows up when something went wrong */
+.sync:not([data-state="err"]) { display: none; }
+.sync[data-state="err"] { color: var(--bad); }
+.sync[data-state="err"] i { background: var(--bad); }
+/* start-up: logo and spinner over the wallpaper until the course, fonts and account are ready */
+html:not(.ready) .app { visibility: hidden; }
+.boot-screen { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 22px; transition: opacity .3s ease; }
+.boot-screen.out { opacity: 0; pointer-events: none; }
+.boot-screen .brand-mark { width: 64px; height: 64px; }
+.boot-screen .boot-msg { max-width: 30ch; text-align: center; color: var(--ink-2); }
+.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
 
 .main { min-width: 0; overflow-x: clip;padding-block: 30px 72px; padding-left: max(18px, env(safe-area-inset-left, 0px)); padding-right: max(18px, env(safe-area-inset-right, 0px)); }
 .wrap { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
@@ -185,7 +198,10 @@ a svg, button svg { width: 18px; height: 18px; flex: none; }
   }
   .topbar .brand { padding: 0; }
   .topbar .brand-mark { width: 28px; height: 28px; }
-  .topbar .sync { margin-left: auto; }
+  .top-profile { margin-left: auto; width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--ink); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(110, 50, 66, .08); }
+  .top-profile svg { width: 22px; height: 22px; }
+  .top-profile[aria-current="page"] { color: var(--accent); border-color: var(--accent); }
+  .top-profile:active { transform: scale(.94); }
   .main { padding-bottom: calc(var(--tab-h) + 56px + env(safe-area-inset-bottom, 0px)); padding-top: 22px; }
   /* floating glass capsule, iOS style */
   .tabbar {
@@ -428,9 +444,9 @@ a.tile:active { transform: scale(.97); }
 
 /* Map */
 /* map page: the map takes the whole content width (and at most the screen height), its panels sit below it */
-.wrap.map-wrap { max-width: none; }
+.wrap.map-wrap { max-width: 1180px; }
 .map-shell { display: flex; flex-direction: column; gap: 16px; }
-.map-shell .map-box { max-height: calc(100svh - 120px); }
+.map-shell .map-box { max-height: calc(100svh - 190px); }
 .map-box { position: relative; background: var(--sea); border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); aspect-ratio: 16 / 9.4; max-width: 100%; touch-action: none; }
 /* phones / narrow portrait: tall box, the map fills it north to south and pans sideways */
 @media (max-width: 700px) { .map-box { aspect-ratio: auto; height: min(64svh, 620px); min-height: 340px; } }
@@ -581,6 +597,7 @@ a.tile:active { transform: scale(.97); }
 </style>
 
 <div class="backdrop" aria-hidden="true"></div>
+<div class="boot-screen" id="boot-screen" role="status" aria-label="Načítám kurz"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="bm-tile" width="32" height="32" rx="7"/><g class="bm-pin" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4) scale(1.2)"><path d="M10.773 17.108C13.324 14.866 15.375 12.361 15.375 9C15.375 6.031 12.969 3.625 10 3.625C7.031 3.625 4.625 6.031 4.625 9C4.625 12.361 6.676 14.866 9.227 17.108C9.448 17.281 9.72 17.375 10 17.375C10.28 17.375 10.552 17.281 10.773 17.108Z"/><circle cx="10" cy="9" r="1.75"/></g></svg><div class="spinner"></div></div>
 <div class="app">
   <aside class="side" aria-label="Hlavní navigace">
     <div class="brand">
@@ -597,7 +614,7 @@ a.tile:active { transform: scale(.97); }
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="bm-tile" width="32" height="32" rx="7"/><g class="bm-pin" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4) scale(1.2)"><path d="M10.773 17.108C13.324 14.866 15.375 12.361 15.375 9C15.375 6.031 12.969 3.625 10 3.625C7.031 3.625 4.625 6.031 4.625 9C4.625 12.361 6.676 14.866 9.227 17.108C9.448 17.281 9.72 17.375 10 17.375C10.28 17.375 10.552 17.281 10.773 17.108Z"/><circle cx="10" cy="9" r="1.75"/></g></svg>
       <div><b>Geografie světového hospodářství</b></div>
     </div>
-    <div class="sync" id="sync-top"><i></i><span></span></div>
+    <a class="top-profile" id="top-profile" href="#nastaveni" aria-label="Účet a nastavení"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg></a>
   </header>
   <main class="main" id="main" tabindex="-1">
     <div class="loading" id="boot">Načítám kurz…</div>

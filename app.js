@@ -148,7 +148,7 @@
   function setSync(on, text) {
     Sync.on = on;
     const label = text || (on ? 'Uloženo v účtu' : Sync.uid ? 'Ukládám…' : 'Pokrok v tomto zařízení');
-    for (const id of ['sync-side', 'sync-top']) { const el = document.getElementById(id); if (!el) continue; el.dataset.on = on ? '1' : '0'; el.querySelector('span').textContent = id === 'sync-top' ? (on ? 'Uloženo' : '') : label; el.title = label; }
+    for (const id of ['sync-side']) { const el = document.getElementById(id); if (!el) continue; el.dataset.on = on ? '1' : '0'; el.dataset.state = on ? 'ok' : /Neuloženo|Offline/.test(label) ? 'err' : 'busy'; el.querySelector('span').textContent = id === 'sync-top' ? (on ? 'Uloženo' : '') : label; el.title = label; }
   }
 
   // ---------- account (Firebase) ----------
@@ -235,12 +235,21 @@
     document.addEventListener('keydown', onKey);
     document.body.append(modal);
   }
+  // hide the start-up loader once fonts are in (or after 1.5 s at most), so the first frame is the finished page
+  function appReady() {
+    const root = document.documentElement;
+    if (root.classList.contains('ready')) return;
+    Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), new Promise((r) => setTimeout(r, 1500))]).then(() => requestAnimationFrame(() => {
+      root.classList.add('ready');
+      const b = $('#boot-screen'); if (b) { b.classList.add('out'); setTimeout(() => b.remove(), 350); }
+    }));
+  }
   function closeAuth() { $('.auth-screen')?.remove(); document.documentElement.classList.remove('auth-open'); }
   async function onUser(user) {
     if (!user) {
       clearTimeout(Sync.timer); Sync.uid = null; Sync.email = '';
       S = blank(); applyTheme(); setSync(false, 'Nepřihlášeno');
-      $('#main')?.replaceChildren(); authScreen();
+      $('#main')?.replaceChildren(); authScreen(); appReady();
       return;
     }
     if (user.uid === Sync.uid) return;
@@ -249,7 +258,7 @@
     // progress from before accounts existed on this device goes into the first account that signs in here
     const legacy = readLocal(LS_KEY);
     if (legacy) { S = merge(S, legacy); try { localStorage.removeItem(LS_KEY); } catch (e) { /* ignore */ } }
-    closeAuth(); applyTheme(); route();
+    closeAuth(); applyTheme(); route(); appReady();
     setTimeout(maybeInstallTip, 900);
     setSync(false, 'Načítám z účtu…');
     await pushRemote();
@@ -333,6 +342,7 @@
   ];
   let cleanup = null;
   function renderNav(cur) {
+    const tp = document.getElementById('top-profile'); if (tp) { if (cur === 'nastaveni') tp.setAttribute('aria-current', 'page'); else tp.removeAttribute('aria-current'); }
     const side = $('#sidenav'), tab = $('#tabbar');
     side.replaceChildren(...NAV.map((n) => {
       const b = n.badge ? n.badge() : 0;
@@ -1141,7 +1151,7 @@
         const ginfo = h('p', { class: 'muted', style: 'font-size:var(--t-sm)' });
         const paint = (sel) => setCls((d) => [grp === 'reg6' ? regCls(d) : grp && (d.properties.g || []).includes(grp) ? 'member' : '', sel && d.iso === sel ? 'hl' : ''].join(' '));
         const chips = h('div', { class: 'chips' }, [['', 'Bez skupiny'], ['reg6', '6 regionů'], ...GROUPS].map(([v, l]) => { const b = h('button', { class: 'chip', type: 'button', 'aria-pressed': String(v === grp) }, l); b.addEventListener('click', () => { grp = v; $$('.chip', chips).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); ginfo.replaceChildren(v === 'reg6' ? regLegend() : v ? GROUP_INFO[v] : ''); paint(); }); return b; }));
-        side.append(h('div', { class: 'card stack' }, h('b', null, 'Zvýraznit skupinu států'), chips, ginfo), h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Klepni na stát a nad mapou se ukáže, do jakého regionu a skupin patří. Mapu můžeš přibližovat prsty nebo kolečkem myši.')));
+        side.append(h('div', { class: 'card stack' }, h('b', null, 'Zvýraznit skupinu států'), chips, ginfo));
         paint();
         onPick = (d) => { sheet.replaceChildren(infoCard(d)); paint(d.iso); };
         onClose = () => paint();
@@ -1299,6 +1309,7 @@
       C.topics.forEach((t) => { t.questions = t.questions.filter((q) => q.type !== 'cloze'); });
     } catch (e) {
       $('#boot').textContent = 'Kurz se nepodařilo načíst. Obnov stránku.';
+      const bs = $('#boot-screen'); if (bs) { bs.querySelector('.spinner')?.remove(); bs.append(h('p', { class: 'boot-msg' }, 'Kurz se nepodařilo načíst. Zkontroluj internet a obnov stránku.')); }
       return;
     }
     indexCourse();
@@ -1309,7 +1320,7 @@
       if (a && !e.defaultPrevented && a.getAttribute('href') === (location.hash || '#domu')) { e.preventDefault(); route(); }
     });
     if (window.topojson) loadWorld().then(registerMapQuestions).catch(() => {});
-    if (window.KurzCloud) { const b = $('#boot'); if (b) b.textContent = 'Přihlašování…'; initSync(); } else { route(); setSync(false); }
+    if (window.KurzCloud) { const b = $('#boot'); if (b) b.textContent = 'Přihlašování…'; initSync(); } else { route(); setSync(false); appReady(); }
   }
   boot();
 })();
