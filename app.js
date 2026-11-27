@@ -84,7 +84,7 @@
   const blank = () => ({ v: 1, lessons: {}, cards: {}, q: {}, wrong: {}, tests: [], map: {}, days: {}, settings: { testDate: '', newPerDay: 25, theme: 'system' }, sT: 0, resetAt: 0 });
   let S = blank();
   // signed in: every account keeps its own copy in this browser (gsh-kurz-v1:{uid}); without accounts the old key
-  const Sync = { uid: null, email: '', on: false, timer: null, pending: false, again: false };
+  const Sync = { uid: null, email: '', created: 0, on: false, timer: null, pending: false, again: false };
   const lsKey = () => (Sync.uid ? LS_KEY + ':' + Sync.uid : LS_KEY);
   const readLocal = (key) => { try { const raw = localStorage.getItem(key); return raw ? Object.assign(blank(), JSON.parse(raw)) : null; } catch (e) { return null; } };
   function loadLocal() { S = readLocal(lsKey()) || blank(); }
@@ -127,7 +127,7 @@
       const remote = await window.KurzCloud.load(uid);
       if (uid !== Sync.uid) return;
       if (remote && remote.state) S = merge(S, Object.assign(blank(), JSON.parse(remote.state)));
-      await window.KurzCloud.save(uid, JSON.stringify(S));
+      await window.KurzCloud.save(uid, JSON.stringify(S), Sync.email);
       writeLocal();
       setSync(true);
     } catch (e) { setSync(false, navigator.onLine === false ? 'Offline, uloží se po připojení' : 'Neuloženo, zkusím to znovu'); clearTimeout(Sync.timer); Sync.timer = setTimeout(pushRemote, 15000); }
@@ -267,19 +267,21 @@
   function closeAuth() { $('.auth-screen')?.remove(); document.documentElement.classList.remove('auth-open'); }
   async function onUser(user) {
     if (!user) {
-      clearTimeout(Sync.timer); Sync.uid = null; Sync.email = '';
+      trackFlush(); clearTimeout(Sync.timer); Sync.uid = null; Sync.email = ''; Admin.ok = null;
       S = blank(); applyTheme(); setSync(false, 'Nepřihlášeno');
       $('#main')?.replaceChildren(); authScreen(); appReady();
       return;
     }
     if (user.uid === Sync.uid) return;
-    Sync.uid = user.uid; Sync.email = user.email;
+    trackFlush(); Admin.ok = null;
+    Sync.uid = user.uid; Sync.email = user.email; Sync.created = user.created || 0;
     loadLocal();
     // progress from before accounts existed on this device goes into the first account that signs in here
     const legacy = readLocal(LS_KEY);
     if (legacy) { S = merge(S, legacy); try { localStorage.removeItem(LS_KEY); } catch (e) { /* ignore */ } }
     closeAuth(); applyTheme(); route(); appReady();
     setTimeout(maybeInstallTip, 900);
+    trackFlush(true); // the account shows up in the overview (e-mail, since when) even before any time is counted
     setSync(false, 'Načítám z účtu…');
     await pushRemote();
     applyTheme(); if (!/^(kviz|test|karticky)/.test(location.hash.slice(1))) route();
@@ -287,8 +289,59 @@
   function initSync() {
     if (!window.KurzCloud) { setSync(false); return; }
     window.KurzCloud.onUser(onUser);
+    initTracking();
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullRemote(); else if (Sync.timer && Sync.uid) { clearTimeout(Sync.timer); pushRemote(); } });
     window.addEventListener('online', () => { if (Sync.uid) pushRemote(); });
+  }
+
+  // ---------- time spent in the course ----------
+  // Counts only real use: the page is on screen and the person touched, scrolled or typed recently. Reading a lesson
+  // or thinking over a test question may take a while without input, so those areas allow a longer pause.
+  // Seconds per day and area go to stats/{uid} (only the account itself and the course admin can read them).
+  const AREA_PAUSE = { lekce: 180, test: 180, kviz: 120, karticky: 90, mapa: 90, jine: 60 };
+  const Track = { secs: {}, day: '', n: 0, input: Date.now(), last: 0 };
+  const dayKey = (d = today()) => new Date(d * 86400000).toISOString().slice(0, 10);
+  function area() {
+    const hs = decodeURIComponent(location.hash.slice(1)) || 'domu', head = hs.split('-')[0];
+    if (hs === 'sprava') return null;
+    if (head === 'l' || head === 'tema' || hs === 'lekce') return 'lekce';
+    if (head === 'kviz' || hs === 'chyby') return 'kviz';
+    if (hs === 'test') return 'test';
+    if (head === 'karticky') return 'karticky';
+    if (hs === 'mapa') return 'mapa';
+    return 'jine';
+  }
+  function trackFlush(force) {
+    const uid = Sync.uid; if (!uid || !window.KurzCloud || !window.KurzCloud.track) return;
+    if (!Track.n && !force) return;
+    const secs = Track.secs, day = Track.day, n = Track.n;
+    Track.secs = {}; Track.n = 0;
+    window.KurzCloud.track(uid, { email: Sync.email, created: Sync.created }, n ? day : '', secs).catch(() => {
+      // offline: keep the seconds for the next try (same account and day only)
+      if (Sync.uid !== uid || Track.day !== day) return;
+      for (const [k, v] of Object.entries(secs)) Track.secs[k] = (Track.secs[k] || 0) + v;
+      Track.n += n;
+    });
+  }
+  function trackTick() {
+    const now = Date.now(), step = Math.min(15, Math.round((now - (Track.last || now)) / 1000)); Track.last = now;
+    const a = area();
+    if (!Sync.uid || !a || !step || document.visibilityState !== 'visible' || document.documentElement.classList.contains('auth-open')) return;
+    const pause = document.hasFocus() ? AREA_PAUSE[a] : 30;
+    if (now - Track.input > pause * 1000) return;
+    const d = dayKey();
+    if (Track.day && d !== Track.day && Track.n) trackFlush();
+    Track.day = d;
+    Track.secs[a] = (Track.secs[a] || 0) + step; Track.n += step;
+    if (Track.n >= 90) trackFlush();
+  }
+  function initTracking() {
+    const seen = () => { Track.input = Date.now(); };
+    for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll', 'input']) document.addEventListener(ev, seen, { passive: true, capture: true });
+    window.addEventListener('hashchange', seen);
+    setInterval(trackTick, 5000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { trackTick(); trackFlush(); } else { Track.last = Date.now(); seen(); } });
+    window.addEventListener('pagehide', () => { trackTick(); trackFlush(); });
   }
 
   function markActivity(n = 1) { const d = today(); S.days[d] = (S.days[d] || 0) + n; }
@@ -394,6 +447,7 @@
     else if (hash === 'cisla') viewNumbers(main);
     else if (hash === 'pojmy') viewGlossary(main);
     else if (hash === 'nastaveni') viewSettings(main);
+    else if (hash === 'sprava') { nav = 'nastaveni'; cleanup = viewAdmin(main); }
     else { nav = 'domu'; viewHome(main); }
     renderNav(nav);
     window.scrollTo(0, 0);
@@ -945,6 +999,9 @@
     per.addEventListener('change', () => { S.settings.newPerDay = +per.value; S.sT = Date.now(); save(); toast('Uloženo'); });
     const imp = h('textarea', { id: 'set-import', placeholder: 'Sem vlož kód ze staré verze' });
     let resetArmed = false;
+    // the admin account gets a link to the overview (the server decides who is admin)
+    const adminSlot = h('div', { hidden: true }, h('a', { class: 'btn primary', href: '#sprava' }, 'Přehled návštěvnosti'));
+    checkAdmin().then((ok) => { if (ok) adminSlot.hidden = false; });
     const resetBtn = h('button', { class: 'btn', type: 'button' }, 'Smazat veškerý pokrok');
     resetBtn.addEventListener('click', () => { if (!resetArmed) { resetArmed = true; resetBtn.textContent = 'Opravdu smazat? Klepni znovu'; resetBtn.classList.add('accent'); return; } const keep = S.settings; S = blank(); S.settings = keep; S.resetAt = Date.now(); save(); toast('Pokrok smazán'); go('domu'); });
     main.append(h('div', { class: 'wrap' },
@@ -960,7 +1017,8 @@
         h('p', { class: 'muted' }, 'Pokrok se ukládá do účtu a po přihlášení je stejný na každém zařízení.'),
         h('div', { class: 'row' },
           h('button', { class: 'btn', type: 'button', onclick: async (e) => { e.currentTarget.disabled = true; try { await window.KurzCloud.resetPassword(Sync.email); toast('Odkaz na nové heslo je v e-mailu'); } catch (err) { toast(err.message); e.currentTarget.disabled = false; } } }, 'Změnit heslo e-mailem'),
-          h('button', { class: 'btn', type: 'button', onclick: async () => { clearTimeout(Sync.timer); if (Sync.uid) { try { await pushRemote(); } catch (err) { /* ignore */ } try { localStorage.removeItem(lsKey()); } catch (err) { /* ignore */ } } location.hash = 'domu'; await window.KurzCloud.signOut(); } }, 'Odhlásit')),
+          h('button', { class: 'btn', type: 'button', onclick: async () => { trackTick(); trackFlush(); clearTimeout(Sync.timer); if (Sync.uid) { try { await pushRemote(); } catch (err) { /* ignore */ } try { localStorage.removeItem(lsKey()); } catch (err) { /* ignore */ } } location.hash = 'domu'; await window.KurzCloud.signOut(); } }, 'Odhlásit')),
+        adminSlot,
         h('details', { class: 'old-import' }, h('summary', null, 'Jak přidat kurz na plochu'), installGuide()),
         h('details', { class: 'old-import' }, h('summary', null, 'Přenést pokrok ze staré verze kurzu'),
           h('p', { class: 'muted' }, 'Ve staré verzi otevři Nastavení → „Vytvořit kód pokroku“, kód sem vlož a potvrď.'),
@@ -968,6 +1026,140 @@
         : h('div', { class: 'card stack' }, h('h3', null, 'Uložení pokroku'), h('p', { class: 'muted' }, 'Pokrok se ukládá jen v tomto prohlížeči.')),
       h('div', { class: 'card stack' }, h('h3', null, 'Začít znovu'), h('p', { class: 'muted' }, 'Smaže přečtené lekce, kartičky, odpovědi i výsledky testů. Datum testu zůstane.'), h('div', null, resetBtn)),
       h('p', { class: 'muted', style: 'font-size:var(--t-xs)' }, 'Obsah vychází ze sylabu 2SE102, studijní opory doc. Vošty, shrnutí opory, poznámek z přednášek, knihy Toušek, Kunc, Vystoupil: Ekonomická a sociální geografie a z 2026 World Population Data Sheet.')));
+  }
+
+  // ---------- admin overview: who uses the course and for how long ----------
+  // Only the admin account may read everyone's users/{uid} and stats/{uid} (Firestore rules enforce it, not this code).
+  const Admin = { ok: null, range: 30, data: null, at: 0 };
+  async function checkAdmin() { if (Admin.ok === null && Sync.uid && window.KurzCloud && window.KurzCloud.isAdmin) Admin.ok = await window.KurzCloud.isAdmin(); return !!Admin.ok; }
+  const AREAS = [['lekce', 'Lekce'], ['kviz', 'Kvízy a Moje chyby'], ['test', 'Test nanečisto'], ['karticky', 'Kartičky'], ['mapa', 'Mapa'], ['jine', 'Ostatní stránky']];
+  const sumOf = (o) => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0);
+  const fmtDur = (sec) => { const m = Math.round(sec / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); };
+  const fmtDay = (k) => { const [, m, d] = k.split('-'); return +d + '. ' + +m + '.'; };
+  const fmtDate = (ms) => (ms ? new Date(ms).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' }) : '–');
+  const dayOfMs = (ms) => Math.floor((ms - new Date(ms).getTimezoneOffset() * 60000) / 86400000);
+
+  // single-series bar chart: one bar per day, 2px gaps, 4px rounded tops on the baseline, hover/tap tooltip
+  function barChart(rows, label, fmtV, tipOf) {
+    const box = h('div', { class: 'chart' });
+    const tip = h('div', { class: 'chart-tip', hidden: true });
+    const draw = () => {
+      const W = Math.max(260, Math.floor(box.clientWidth || 600)), H = 190, m = { l: 34, r: 14, t: 10, b: 24 };
+      const max = Math.max(1, ...rows.map((r) => r.v));
+      const y = d3.scaleLinear().domain([0, max]).nice(4).range([H - m.b, m.t]);
+      const step = (W - m.l - m.r) / rows.length, bw = Math.max(1, step - 2);
+      const every = Math.max(1, Math.ceil(rows.length / Math.max(1, Math.floor((W - m.l) / 62))));
+      let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">`;
+      for (const t of y.ticks(4)) { const l = fmtV(t); if (l === null) continue; s += `<line class="gl" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text x="${m.l - 6}" y="${y(t) + 4}" text-anchor="end">${esc(l)}</text>`; }
+      rows.forEach((r, i) => {
+        const x0 = m.l + i * step + 1, x1 = x0 + bw, base = y(0);
+        if (r.v > 0) { const top = Math.min(y(r.v), base - 1.5), rr = Math.min(4, bw / 2, base - top); s += `<path class="bm" data-i="${i}" d="M${x0},${base}V${top + rr}Q${x0},${top} ${x0 + rr},${top}H${x1 - rr}Q${x1},${top} ${x1},${top + rr}V${base}Z"/>`; }
+        if ((rows.length - 1 - i) % every === 0) s += `<text x="${x0 + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(r.label)}</text>`;
+      });
+      s += `<line class="axis" x1="${m.l}" x2="${W - m.r}" y1="${y(0)}" y2="${y(0)}"/></svg>`;
+      box.innerHTML = s; box.append(tip);
+      const svg = box.querySelector('svg');
+      const show = (e) => {
+        const r = svg.getBoundingClientRect();
+        const i = Math.max(0, Math.min(rows.length - 1, Math.floor((e.clientX - r.left - m.l) / step)));
+        box.classList.add('hover'); $$('.bm', box).forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
+        tip.replaceChildren(...tipOf(rows[i]).filter(Boolean)); tip.hidden = false;
+        const cx = m.l + i * step + step / 2, tw = tip.offsetWidth;
+        tip.style.left = Math.max(0, Math.min(W - tw, cx - tw / 2)) + 'px';
+      };
+      const hide = () => { box.classList.remove('hover'); tip.hidden = true; };
+      svg.addEventListener('pointermove', show); svg.addEventListener('pointerdown', show); svg.addEventListener('pointerleave', hide);
+    };
+    box._draw = draw;
+    return box;
+  }
+
+  function adminPeople(data) {
+    const byId = {};
+    const get = (id) => byId[id] || (byId[id] = { id, email: '', created: 0, last: 0, st: null, days: {} });
+    for (const u of data.users) { const p = get(u.id); p.email = u.email || p.email; p.last = Math.max(p.last, u.at || 0); try { p.st = JSON.parse(u.state || 'null'); } catch (e) { /* ignore */ } }
+    for (const x of data.stats) { const p = get(x.id); p.email = x.email || p.email; p.created = x.created || 0; p.last = Math.max(p.last, x.last || 0); for (const [k, v] of Object.entries(x.days || {})) p.days[k] = v || {}; }
+    for (const p of Object.values(byId)) {
+      // active day = time was measured, or the progress shows answers, cards or lessons from that day (also before measuring began)
+      p.active = new Set(Object.entries(p.days).filter(([, v]) => sumOf(v) > 0).map(([k]) => k));
+      if (p.st && p.st.days) for (const [n, c] of Object.entries(p.st.days)) if (c > 0) p.active.add(dayKey(+n));
+      p.total = Object.values(p.days).reduce((a, v) => a + sumOf(v), 0);
+      const lastActive = [...p.active].sort().pop();
+      p.lastAny = Math.max(p.last, lastActive ? Date.parse(lastActive + 'T12:00') : 0);
+    }
+    return Object.values(byId);
+  }
+
+  function viewAdmin(main) {
+    const body = h('div', { class: 'stack', style: 'gap:18px' }, h('p', { class: 'muted' }, 'Načítám data všech účtů…'));
+    main.append(h('div', { class: 'wrap' },
+      h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Správa kurzu'), h('h1', null, 'Přehled návštěvnosti')),
+      body));
+    let alive = true, charts = [], lastW = 0;
+    const ro = new ResizeObserver(() => { const w = body.clientWidth; if (w && Math.abs(w - lastW) > 4) { lastW = w; charts.forEach((c) => c._draw()); } });
+    const load = () => window.KurzCloud.adminData().then((d) => { if (!alive) return; Admin.data = d; Admin.at = Date.now(); draw(); }).catch(() => {
+      if (alive) body.replaceChildren(h('div', { class: 'card stack' }, h('h3', null, 'Sem nemáš přístup'), h('p', { class: 'muted' }, 'Přehled vidí jen účet správce kurzu.'), h('div', null, h('a', { class: 'btn', href: '#domu' }, 'Zpět na přehled'))));
+    });
+    function draw() {
+      const ps = adminPeople(Admin.data), N = Admin.range, end = today();
+      const keys = Array.from({ length: N }, (_, i) => dayKey(end - N + 1 + i)), inRange = new Set(keys);
+      const days = keys.map((k) => {
+        const act = ps.filter((p) => p.active.has(k)), t = {};
+        for (const p of ps) for (const [a, sec] of Object.entries(p.days[k] || {})) t[a] = (t[a] || 0) + (+sec || 0);
+        return { k, label: fmtDay(k), act, t, tt: sumOf(t), timed: ps.filter((p) => sumOf(p.days[k]) > 0).length };
+      });
+      const time = days.reduce((a, d) => a + d.tt, 0), personDays = days.reduce((a, d) => a + d.timed, 0);
+      const activeN = ps.filter((p) => keys.some((k) => p.active.has(k))).length;
+      const fresh = ps.filter((p) => p.created && inRange.has(dayKey(dayOfMs(p.created)))).length;
+      const firstMeasured = ps.flatMap((p) => Object.keys(p.days)).sort()[0];
+      const who = (list) => { const names = list.map((p) => p.email || 'účet bez e-mailu'); return names.length > 6 ? [...names.slice(0, 6), `a ${names.length - 6} dalších`] : names; };
+      const lidi = (n) => plural(n, 'člověk', 'lidé', 'lidí');
+      const kpi = (l, v, s) => h('div', { class: 'card kpi' }, h('span', { class: 'eyebrow' }, l), h('b', { class: 'num' }, v), h('span', { class: 'muted' }, s));
+      const c1 = barChart(days.map((d) => ({ ...d, v: d.act.length })), 'Aktivní lidé po dnech', (v) => (Number.isInteger(v) ? String(v) : null),
+        (r) => [h('b', null, fmtDay(r.k) + ': ' + r.v + ' ' + lidi(r.v)), ...who(r.act).map((n) => h('div', null, n))]);
+      const c2 = barChart(days.map((d) => ({ ...d, v: Math.round(d.tt / 60) })), 'Čas v kurzu po dnech v minutách', (v) => (Number.isInteger(v) ? String(v) : null),
+        (r) => [h('b', null, fmtDay(r.k) + ': ' + fmtDur(r.tt)),
+          ...(r.tt ? AREAS.filter(([a]) => r.t[a] >= 30).map(([a, l]) => h('div', null, l + ' · ' + fmtDur(r.t[a]))) : [h('div', null, 'nic naměřeno')]),
+          r.timed ? h('div', { class: 'muted' }, 'průměr ' + fmtDur(r.tt / r.timed) + ' na člověka') : null]);
+      charts = [c1, c2];
+      const areaT = AREAS.map(([a, l]) => ({ l, v: days.reduce((s, d) => s + (d.t[a] || 0), 0) })), areaMax = Math.max(1, ...areaT.map((x) => x.v));
+      const rows = ps.slice().sort((a, b) => b.lastAny - a.lastAny);
+      const lessonsN = IDX.lessonOrder.length, cardsN = Object.keys(IDX.cards).length;
+      body.replaceChildren(
+        h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px' },
+          segField('Období', [[7, '7 dní'], [30, '30 dní'], [90, '90 dní']], N, (v) => { Admin.range = v; draw(); }),
+          h('button', { class: 'btn small', type: 'button', onclick: (e) => { e.currentTarget.disabled = true; load(); } }, 'Načíst znovu')),
+        h('div', { class: 'kpis' },
+          kpi('Účty', ps.length, fresh ? `${fresh} ${plural(fresh, 'nový', 'nové', 'nových')} za ${N} dní` : `za ${N} dní žádný nový`),
+          kpi('Dnes v kurzu', days[N - 1].act.length, lidi(days[N - 1].act.length)),
+          kpi(`Aktivní za ${N} dní`, activeN, lidi(activeN)),
+          kpi('Čas v kurzu', fmtDur(time), `za ${N} dní`),
+          kpi('Průměrně', personDays ? fmtDur(time / personDays) : '–', 'na člověka a den')),
+        h('section', { class: 'card stack' }, h('h3', null, 'Aktivní lidé po dnech'), h('p', { class: 'muted' }, 'Počet lidí s nějakou aktivitou v kurzu: čtení lekcí, odpovědi na otázky, opakování kartiček.'), c1),
+        h('section', { class: 'card stack' }, h('h3', null, 'Čas v kurzu po dnech (minuty)'),
+          h('p', { class: 'muted' }, 'Počítá se jen čas, kdy je kurz na obrazovce a člověk s ním pracuje. U lekcí a testu stačí pohyb jednou za 3 minuty, jinde zhruba jednou za minutu. ' + (firstMeasured ? `Měří se od ${fmtDate(Date.parse(firstMeasured + 'T12:00'))}.` : 'Zatím nic naměřeno.')), c2),
+        h('section', { class: 'card stack' }, h('h3', null, `Kde lidé tráví čas (${N} dní)`),
+          h('div', { class: 'area-rows' }, areaT.map((x) => [h('span', null, x.l), h('div', { class: 'bar' }, h('i', { style: `width:${(x.v / areaMax) * 100}%` })), h('b', { class: 'num' }, fmtDur(x.v))]))),
+        h('section', { class: 'card stack' }, h('h3', null, 'Lidé'),
+          h('div', { class: 'admin-tbl' }, h('table', { class: 'admin-table' },
+            h('thead', null, h('tr', null, ['Účet', 'Od', 'Naposledy', `Čas (${N} dní)`, 'Čas celkem', 'Lekce', 'Testy', 'Kartičky'].map((x, i) => h('th', { class: i > 2 ? 'n' : null }, x)))),
+            h('tbody', null, rows.map((p) => {
+              const st = p.st || {}, tests = st.tests || [], lastT = tests[tests.length - 1];
+              const tRange = keys.reduce((a, k) => a + sumOf(p.days[k]), 0);
+              return h('tr', null,
+                h('td', null, p.email || h('span', { class: 'muted' }, 'e-mail zatím neznámý')),
+                h('td', null, fmtDate(p.created)), h('td', null, fmtDate(p.lastAny)),
+                h('td', { class: 'n' }, fmtDur(tRange)), h('td', { class: 'n' }, fmtDur(p.total)),
+                h('td', { class: 'n' }, Object.keys(st.lessons || {}).filter((id) => IDX.lessons[id]).length + '/' + lessonsN),
+                h('td', { class: 'n' }, tests.length ? tests.length + ' · posl. ' + lastT.score + ' %' : '–'),
+                h('td', { class: 'n' }, Object.keys(st.cards || {}).filter((id) => IDX.cards[id]).length + '/' + cardsN));
+            }))))),
+        h('p', { class: 'muted', style: 'font-size:var(--t-xs)' }, `Načteno v ${new Date(Admin.at).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}. U účtů, které od zavedení přehledu kurz neotevřely, se e-mail a datum založení doplní při příští návštěvě.`));
+      lastW = body.clientWidth; charts.forEach((c) => c._draw());
+    }
+    ro.observe(body);
+    if (Admin.data) draw(); else load();
+    return () => { alive = false; ro.disconnect(); };
   }
 
   // ---------- map ----------
