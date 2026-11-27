@@ -1342,6 +1342,8 @@
     if (window.topojson) loadWorld().then(registerMapQuestions).catch(() => {});
     if (window.KurzCloud) { const b = $('#boot'); if (b) b.textContent = 'Přihlašování…'; initSync(); } else { route(); setSync(false); appReady(); }
   }
+  // Safari ignores user-scalable=no: stop page pinch-zoom here (the map handles its own two-finger zoom via touch events)
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (x) => { if (!(x.target.closest && x.target.closest('.map-box'))) x.preventDefault(); }, { passive: false });
   window.addEventListener('error', () => appReady());
   window.addEventListener('unhandledrejection', () => appReady());
   boot().catch(() => appReady());
