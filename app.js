@@ -54,6 +54,10 @@
     down: '<path d="m5 9 7 7 7-7"/>',
     bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
     flag: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
+    moon: '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
   };
   const icon = (n) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '1.8'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICON[n] || ''; return s; };
 
@@ -81,10 +85,10 @@
 
   // ---------- state & sync ----------
   const LS_KEY = 'gsh-kurz-v1';
-  const blank = () => ({ v: 1, lessons: {}, cards: {}, q: {}, wrong: {}, tests: [], map: {}, days: {}, settings: { testDate: '', newPerDay: 25, theme: 'system' }, sT: 0, resetAt: 0 });
+  const blank = () => ({ v: 1, lessons: {}, cards: {}, q: {}, wrong: {}, tests: [], log: [], map: {}, days: {}, prof: {}, pT: 0, seen: {}, settings: { testDate: '', newPerDay: 25, theme: 'system' }, sT: 0, resetAt: 0 });
   let S = blank();
   // signed in: every account keeps its own copy in this browser (gsh-kurz-v1:{uid}); without accounts the old key
-  const Sync = { uid: null, email: '', created: 0, on: false, timer: null, pending: false, again: false };
+  const Sync = { uid: null, email: '', created: 0, loaded: false, on: false, timer: null, pending: false, again: false };
   const lsKey = () => (Sync.uid ? LS_KEY + ':' + Sync.uid : LS_KEY);
   const readLocal = (key) => { try { const raw = localStorage.getItem(key); return raw ? Object.assign(blank(), JSON.parse(raw)) : null; } catch (e) { return null; } };
   function loadLocal() { S = readLocal(lsKey()) || blank(); }
@@ -103,6 +107,10 @@
     out.cards = fresh(mapMerge(a.cards, b.cards));
     out.q = fresh(mapMerge(a.q, b.q));
     out.map = fresh(mapMerge(a.map, b.map));
+    out.seen = fresh(mapMerge(a.seen, b.seen, (e) => e || 0));
+    const seenL = new Set(); out.log = [...(a.log || []), ...(b.log || [])].filter((e) => e && e.ts >= out.resetAt && (seenL.has(e.ts + e.k + e.id) ? false : seenL.add(e.ts + e.k + e.id))).sort((x, y) => x.ts - y.ts).slice(-600);
+    out.prof = (b.pT || 0) > (a.pT || 0) ? { ...(b.prof || {}) } : { ...(a.prof || {}) };
+    out.pT = Math.max(a.pT || 0, b.pT || 0);
     out.days = mapMerge(a.days, b.days, (e) => e || 0);
     // wrong pool: keep entries whose latest record says wrong
     const w = fresh(mapMerge(a.wrong, b.wrong, (e) => Math.abs(e || 0)));
@@ -267,13 +275,13 @@
   function closeAuth() { $('.auth-screen')?.remove(); document.documentElement.classList.remove('auth-open'); }
   async function onUser(user) {
     if (!user) {
-      trackFlush(); clearTimeout(Sync.timer); Sync.uid = null; Sync.email = ''; Admin.ok = null;
+      trackFlush(); clearTimeout(Sync.timer); Sync.uid = null; Sync.email = ''; Sync.loaded = false; Admin.ok = null;
       S = blank(); applyTheme(); setSync(false, 'Nepřihlášeno');
       $('#main')?.replaceChildren(); authScreen(); appReady();
       return;
     }
     if (user.uid === Sync.uid) return;
-    trackFlush(); Admin.ok = null;
+    trackFlush(); Admin.ok = null; Sync.loaded = false;
     Sync.uid = user.uid; Sync.email = user.email; Sync.created = user.created || 0;
     loadLocal();
     // progress from before accounts existed on this device goes into the first account that signs in here
@@ -284,6 +292,7 @@
     trackFlush(true); // the account shows up in the overview (e-mail, since when) even before any time is counted
     setSync(false, 'Načítám z účtu…');
     await pushRemote();
+    Sync.loaded = true;
     applyTheme(); if (!/^(kviz|test|karticky)/.test(location.hash.slice(1))) route();
   }
   function initSync() {
@@ -306,7 +315,7 @@
     if (hs === 'sprava') return null;
     if (head === 'l' || head === 'tema' || hs === 'lekce') return 'lekce';
     if (head === 'kviz' || hs === 'chyby') return 'kviz';
-    if (hs === 'test') return 'test';
+    if (hs === 'test' || head === 'testtema' || head === 'testmodul') return 'test';
     if (head === 'karticky') return 'karticky';
     if (hs === 'mapa') return 'mapa';
     return 'jine';
@@ -344,7 +353,8 @@
     window.addEventListener('pagehide', () => { trackTick(); trackFlush(); });
   }
 
-  function markActivity(n = 1) { const d = today(); S.days[d] = (S.days[d] || 0) + n; }
+  // the first activity of the day lights (or keeps) the streak flame
+  function markActivity(n = 1) { const d = today(), first = !S.days[d]; S.days[d] = (S.days[d] || 0) + n; if (first && C) { renderStreaks(); setTimeout(flameToast, 400); } }
   function streak() { let d = today(), n = 0; if (!S.days[d]) d--; while (S.days[d]) { n++; d--; } return n; }
 
   // ---------- mastery ----------
@@ -354,10 +364,10 @@
     const L = t.lessons.length, done = t.lessons.filter((l) => S.lessons[l.id]).length;
     const qs = t.questions.length ? t.questions.reduce((s, q) => s + qMastered(q.id), 0) / t.questions.length : 0;
     const cs = t.flashcards.length ? t.flashcards.reduce((s, c) => s + cardScore(c.id), 0) / t.flashcards.length : 0;
-    const score = (L ? done / L : 0) * 0.2 + qs * 0.5 + cs * 0.3;
-    return { L, done, qs, cs, score };
+    const T = progressOf(S).topic[t.id];
+    return { L, done, qs, cs, score: T.frac, best: T.best, passed: T.passed };
   }
-  function overall() { const s = C.topics.map(topicStats); return s.reduce((a, b) => a + b.score, 0) / s.length; }
+  function overall() { return progressOf(S).frac; }
 
   // ---------- flashcards (Leitner) ----------
   const INTERVAL = [0, 1, 2, 4, 7, 14];
@@ -401,6 +411,363 @@
   }
   const wrongList = () => Object.entries(S.wrong).filter(([id, v]) => v > 0 && IDX.questions[id]).map(([id]) => IDX.questions[id]);
 
+  // ---------- progress: lessons with their check, topic tests, module tests ----------
+  // The main progress counts only finished steps: a lesson (read + its short check), the test of each topic and the
+  // test of each module. Flashcards and the map are practice and do not count (they still earn rewards).
+  const PASS = 75; // a topic or module test counts from 75 % (grade "velmi dobře")
+  const scoreOf = (e) => Math.round((e.ok / Math.max(1, e.n)) * 100);
+  const modules = () => [...new Set(C.topics.map((t) => t.module))];
+  const topicsOf = (m) => C.topics.filter((t) => t.module === m);
+  const kOf = (ts) => dayKey(Math.floor((ts - new Date(ts).getTimezoneOffset() * 60000) / 86400000));
+  // every check and test attempt: k = l (lesson check) | t (topic test) | m (module test)
+  function logAttempt(k, id, ok, n) {
+    S.log = (S.log || []).concat({ ts: Date.now(), k, id: String(id), ok, n }).slice(-600);
+    markActivity(); save();
+    setTimeout(checkRewards, 900);
+  }
+  // works on any saved state (the admin overview reads other accounts' states too)
+  function progressOf(st) {
+    const L = st.lessons || {}, best = {};
+    for (const e of st.log || []) { const key = e.k + ':' + e.id, s = scoreOf(e); if (!(key in best) || s > best[key]) best[key] = s; }
+    const topic = {}, mod = {};
+    for (const t of C.topics) {
+      const done = t.lessons.filter((l) => L[l.id]).length, b = best['t:' + t.id] ?? null, passed = b != null && b >= PASS;
+      topic[t.id] = { done, L: t.lessons.length, best: b, passed, frac: (done / Math.max(1, t.lessons.length)) * (2 / 3) + (passed ? 1 / 3 : 0) };
+    }
+    for (const m of modules()) {
+      const ts = topicsOf(m), b = best['m:' + m] ?? null, passed = b != null && b >= PASS;
+      const Lm = ts.reduce((a, t) => a + topic[t.id].L, 0), dm = ts.reduce((a, t) => a + topic[t.id].done, 0), tp = ts.filter((t) => topic[t.id].passed).length;
+      mod[m] = { L: Lm, done: dm, T: ts.length, tPassed: tp, best: b, passed, frac: (dm / Math.max(1, Lm)) * 0.5 + (tp / ts.length) * 0.25 + (passed ? 0.25 : 0) };
+    }
+    const Ls = IDX.lessonOrder.length, lessons = IDX.lessonOrder.filter((id) => L[id]).length, ms = modules();
+    const tPassed = C.topics.filter((t) => topic[t.id].passed).length, mPassed = ms.filter((m) => mod[m].passed).length;
+    const frac = (lessons / Ls) * 0.5 + (tPassed / C.topics.length) * 0.25 + (mPassed / ms.length) * 0.25;
+    return { lessons, Ls, tPassed, T: C.topics.length, mPassed, M: ms.length, frac, topic, mod, best };
+  }
+
+  // ---------- rewards: badges unlock profile pictures and backgrounds ----------
+  const AV_NAME = { kocka: 'Kočička', zajic: 'Zajíček', medvidek: 'Medvídek', kuratko: 'Kuřátko', jezek: 'Ježek', panda: 'Panda', koala: 'Koala', sova: 'Sova', liska: 'Liška', vlastovka: 'Vlaštovka', tucnak: 'Tučňák', zirafa: 'Žirafa', zelva: 'Želvička', krystal: 'Krystal', glob: 'Zeměkoule', balon: 'Balón', dracek: 'Dráček', jednorozec: 'Jednorožec', motyl: 'Motýlek', delfin: 'Delfín', mesic: 'Měsíček' };
+  const AV_FREE = ['kocka', 'zajic', 'medvidek', 'kuratko'];
+  const TOPIC_AV = { 'm1-teorie': 'zelva', 'm1-mapa': 'tucnak', 'm2-obyvatelstvo': 'zirafa', 'm2-migrace': 'vlastovka', 'm3-suroviny': 'krystal' };
+  const MOD_AV = { 1: 'glob', 2: 'balon', 3: 'dracek' };
+  // backgrounds are whole generated pictures (assets/bg/<id>.webp, thumbnail <id>-mini.webp); l/d = page tint in light/dark,
+  // n = night colour: in dark mode the picture is multiplied with it (an evening version of the same picture)
+  const BGS = [
+    { id: '', name: 'Starorůžová', l: '#e9c6cb', d: '#2a1b21' },
+    { id: 'levandule', name: 'Levandulové pole', l: '#cdbdd0', d: '#221c2d', n: '#685287' },
+    { id: 'mata', name: 'Mátové lístky', l: '#e7f0df', d: '#1a2621', n: '#3f655d' },
+    { id: 'trpytky', name: 'Třpytky', l: '#e8cdc6', d: '#2d1922', n: '#7e4e67' },
+    { id: 'srdicka', name: 'Srdíčka v oblacích', l: '#efcdd1', d: '#2e1a20', n: '#7e4e67' },
+    { id: 'sakura', name: 'Sakura', l: '#f1dad5', d: '#2b1c22', n: '#7e4e67' },
+    { id: 'hvezdy', name: 'Polární záře', l: '#b4a9d3', d: '#161a2d', n: '#7a72a0' },
+    { id: 'bubliny', name: 'Bublinky', l: '#c9dbe8', d: '#17212b', n: '#486380' },
+    { id: 'mapa', name: 'Mapa světa', l: '#efe2ce', d: '#29211a', n: '#6c564a' },
+    { id: 'zapad', name: 'Západ slunce', l: '#e2c2b4', d: '#2b1b1c', n: '#7c514e' },
+    { id: 'ohnostroj', name: 'Ohňostroj', l: '#c8b9cf', d: '#1b1628', n: '#6c5c88' },
+  ];
+  const bgById = (id) => BGS.find((b) => b.id === id) || BGS[0];
+  // what the badges look at, computed from a saved state
+  function rewardCtx(st) {
+    const P = progressOf(st), log = (st.log || []).slice().sort((a, b) => a.ts - b.ts);
+    const checks = log.filter((e) => e.k === 'l');
+    let run = 0, maxRun = 0;
+    for (const e of checks) { run = scoreOf(e) === 100 ? run + 1 : 0; maxRun = Math.max(maxRun, run); }
+    const days = Object.entries(st.days || {}).filter(([, c]) => c > 0).map(([d]) => +d).sort((a, b) => a - b);
+    let dRun = 0, dMax = 0, prev = null;
+    for (const d of days) { dRun = prev === d - 1 ? dRun + 1 : 1; dMax = Math.max(dMax, dRun); prev = d; }
+    const night = [...log.map((e) => e.ts), ...Object.values(st.lessons || {})].some((ts) => { const hr = new Date(ts).getHours(); return hr >= 22 || hr < 4; });
+    const map = st.map || {};
+    return {
+      P, maxRun, dMax, night,
+      perfect: checks.filter((e) => scoreOf(e) === 100).length,
+      topicTests: log.filter((e) => e.k === 't').length,
+      topic100: log.some((e) => (e.k === 't' || e.k === 'm') && scoreOf(e) === 100) ? 1 : 0,
+      bestExam: Math.max(0, ...(st.tests || []).map((t) => t.score || 0)),
+      cards: Object.entries(st.cards || {}).filter(([id, c]) => IDX.cards[id] && c.b >= 3).length,
+      mapKnown: Object.values(map).filter((m) => m && m.ok >= 1 && m.last === 1).length,
+    };
+  }
+  let BADGES = null;
+  function badges() {
+    if (BADGES) return BADGES;
+    const one = (v) => [v ? 1 : 0, 1];
+    BADGES = [
+      { id: 'lekce-1', name: 'První lekce', how: 'Dokonči první lekci i s ověřením.', av: 'jezek', p: (x) => [x.P.lessons, 1] },
+      { id: 'lekce-10', name: 'Rozjeto', how: 'Dokonči 10 lekcí.', av: 'panda', p: (x) => [x.P.lessons, 10] },
+      { id: 'lekce-25', name: 'Za polovinou', how: 'Dokonči 25 lekcí.', av: 'koala', p: (x) => [x.P.lessons, 25] },
+      { id: 'lekce-vse', name: 'Všechno přečteno', how: `Dokonči všech ${IDX.lessonOrder.length} lekcí.`, av: 'sova', p: (x) => [x.P.lessons, x.P.Ls] },
+      { id: 'perfekt-1', name: 'Bez chybičky', how: 'Ověření lekce na 100 %.', av: 'liska', p: (x) => [x.perfect, 1] },
+      { id: 'perfekt-3', name: 'Tři z tří', how: 'Tři ověření lekcí po sobě na 100 %.', bg: 'trpytky', p: (x) => [x.maxRun, 3] },
+      { id: 'perfekt-5', name: 'Pět v řadě', how: 'Pět ověření lekcí po sobě na 100 %.', bg: 'srdicka', p: (x) => [x.maxRun, 5] },
+      { id: 'perfekt-10', name: 'Deset perfektních', how: 'Deset ověření lekcí na 100 % (nemusí jít po sobě).', bg: 'hvezdy', p: (x) => [x.perfect, 10] },
+      { id: 'test-1', name: 'První test', how: 'Udělej první test tématu.', bg: 'mata', p: (x) => [x.topicTests, 1] },
+      ...C.topics.map((t) => ({ id: 'tema-' + t.id, name: short(t), how: `Test tématu ${short(t)} aspoň na ${PASS} %.`, av: TOPIC_AV[t.id], p: (x) => one(x.P.topic[t.id].passed) })),
+      { id: 'tema-100', name: 'Plný počet', how: 'Test tématu nebo modulu na 100 %.', bg: 'sakura', p: (x) => [x.topic100, 1] },
+      ...modules().map((m) => ({ id: 'modul-' + m, name: `Modul ${m} celý`, how: `Všechny lekce, testy témat i test modulu ${m} (testy aspoň na ${PASS} %).`, av: MOD_AV[m], p: (x) => [pct(x.P.mod[m].frac), 100] })),
+      { id: 'kurz', name: 'Celý kurz', how: 'Pokrok celého kurzu na 100 %.', av: 'jednorozec', p: (x) => [pct(x.P.frac), 100] },
+      { id: 'serie-3', name: 'Tři dny v řadě', how: 'Uč se tři dny po sobě.', bg: 'levandule', p: (x) => [x.dMax, 3] },
+      { id: 'serie-7', name: 'Celý týden', how: 'Uč se sedm dní po sobě.', av: 'motyl', p: (x) => [x.dMax, 7] },
+      { id: 'serie-14', name: 'Dva týdny v ohni', how: 'Ohýnek hoří 14 dní po sobě.', bg: 'zapad', p: (x) => [x.dMax, 14] },
+      { id: 'serie-30', name: 'Měsíc bez přestávky', how: 'Ohýnek hoří 30 dní po sobě.', bg: 'ohnostroj', p: (x) => [x.dMax, 30] },
+      { id: 'generalka', name: 'Generálka na jedničku', how: 'Test nanečisto aspoň na 90 %.', av: 'delfin', p: (x) => one(x.bestExam >= 90) },
+      { id: 'karticky', name: 'Sto kartiček', how: 'Zapamatuj si 100 kartiček (aspoň 3. přihrádka).', bg: 'bubliny', p: (x) => [x.cards, 100] },
+      { id: 'mapa', name: 'Na cestách', how: 'Poznej na slepé mapě 50 států.', bg: 'mapa', p: (x) => [x.mapKnown, 50] },
+      { id: 'noc', name: 'Noční studium', how: 'Dokonči lekci nebo test mezi 22. a 4. hodinou.', av: 'mesic', secret: true, p: (x) => one(x.night) },
+    ];
+    return BADGES;
+  }
+  const isEarned = (b, x) => { const [v, max] = b.p(x); return v >= max; };
+  const earnedOf = (x) => badges().filter((b) => isEarned(b, x));
+  const rewardName = (b) => (b.av ? 'profilovka ' + AV_NAME[b.av] : 'pozadí ' + bgById(b.bg).name);
+  function unlocked() {
+    const got = earnedOf(rewardCtx(S));
+    return { av: new Set([...AV_FREE, ...got.filter((b) => b.av).map((b) => b.av)]), bg: new Set(['', ...got.filter((b) => b.bg).map((b) => b.bg)]) };
+  }
+  // the nearest locked badge (by how far along it is), for "next reward" hints
+  function nextBadge(x) {
+    return badges().filter((b) => !b.secret && !isEarned(b, x)).map((b) => { const [v, max] = b.p(x); return { b, v, max, f: Math.min(1, v / max) }; }).sort((a, b) => b.f - a.f)[0] || null;
+  }
+  function checkRewards() {
+    if (!C || !Sync.loaded || $('.reward-modal')) return;
+    S.seen = S.seen || {};
+    const fresh = earnedOf(rewardCtx(S)).filter((b) => !S.seen[b.id]);
+    if (!fresh.length) return;
+    for (const b of fresh) S.seen[b.id] = Date.now();
+    save(); celebrate(fresh);
+  }
+  function setProf(k, v) { S.prof = { ...(S.prof || {}), [k]: v }; S.pT = Date.now(); applyTheme(); save(); }
+
+  function avatarEl(id, size, email) {
+    const art = window.KURZ_ART && window.KURZ_ART.avatars[id];
+    const el = h('span', { class: 'av av-' + (size || 'md'), 'aria-hidden': 'true' });
+    // gradient ids get a per-copy suffix: the same picture can sit in a hidden top bar, where Chrome would not paint shared ids
+    if (art) { const k = '-' + (++avatarEl.n); el.innerHTML = art.replace(/id="([^"]+)"/g, (m, x) => 'id="' + x + k + '"').replace(/url\(#([^)]+)\)/g, (m, x) => 'url(#' + x + k + ')').replace(/href="#([^"]+)"/g, (m, x) => 'href="#' + x + k + '"'); } else el.append(h('b', null, ((email || Sync.email || '?')[0] || '?').toUpperCase()));
+    return el;
+  }
+  avatarEl.n = 0;
+  const bgImg = (id, mini) => `assets/bg/${id}${mini ? '-mini' : ''}.webp`;
+  function bgSwatch(id, size) {
+    const b = bgById(id);
+    return h('span', { class: 'bg-sw bg-sw-' + (size || 'md'), 'aria-hidden': 'true', style: `--sw:${b.l};--sw-d:${b.d};${b.id ? `background-image:url("${bgImg(b.id, true)}")` : ''}` });
+  }
+  const rewardEl = (b, size) => (b.av ? avatarEl(b.av, size) : bgSwatch(b.bg, size));
+  function bgStyles() {
+    let css = '';
+    for (const b of BGS) {
+      if (!b.id) continue;
+      const sel = `:root[data-bg="${b.id}"]`;
+      css += `${sel}{--tint:${b.l};--bg-night:${b.n}}${sel} .bg-pat{background-image:url("${bgImg(b.id)}");}@media (prefers-color-scheme: dark){${sel}:not([data-theme="light"]){--tint:${b.d};}}:root[data-theme="dark"][data-bg="${b.id}"]{--tint:${b.d};}`;
+    }
+    document.head.append(h('style', { id: 'bg-styles' }, css));
+    const bd = $('.backdrop'); if (bd && !$('.bg-pat', bd)) bd.append(h('i', { class: 'bg-pat' }));
+    const tp = document.getElementById('top-profile'); if (tp && !tp.dataset.icon) tp.dataset.icon = tp.innerHTML;
+  }
+
+  // ---------- streak flame: days in a row with some learning ----------
+  const FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="fl-o" d="M12 2.2c.7 3.2 3.4 4.8 5 7.5 1.9 3.1 1.5 7.2-1.2 9.5a6.7 6.7 0 0 1-10.7-6.3c.4-2.2 1.8-3.8 2.9-4.7-.1 1.6.4 3.1 1.6 3.9-.3-4.1.8-7.4 2.4-9.9z"/><path class="fl-i" d="M12.4 11.6c.4 1.6 1.9 2.5 2.2 4a3.1 3.1 0 0 1-2.6 3.7 3 3 0 0 1-3.4-2.8c-.1-1.4.6-2.4 1.4-3 .1.8.5 1.5 1.2 1.7.1-1.5.5-2.6 1.2-3.6z"/></svg>';
+  function streakEl(cls, withText) {
+    const n = streak(), lit = !!S.days[today()];
+    const label = n ? `${n} ${plural(n, 'den', 'dny', 'dní')} v řadě` : 'Ohýnek zatím nehoří';
+    const hint = !n ? 'Dokonči dnes lekci nebo kvíz a zapálíš ho.' : lit ? 'Dnes splněno, ohýnek hoří.' : 'Dnes se ještě uč, ať ohýnek nezhasne.';
+    const el = h('a', { class: 'streak ' + (cls || '') + (lit ? ' lit' : '') + (n >= 30 ? ' magic' : n >= 7 ? ' hot' : ''), href: '#profil', title: label + '. ' + hint, 'aria-label': 'Ohýnek: ' + label + '. ' + hint });
+    el.innerHTML = FLAME;
+    // with text: just the flame and 'N dní v řadě' (the number is not repeated, the hint stays in the tooltip)
+    if (withText) el.append(h('span', { class: 'streak-t' }, label)); else el.append(h('b', { class: 'num' }, n));
+    return el;
+  }
+  const isDark = () => S.settings.theme === 'dark' || (S.settings.theme !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  function themeBtn(cls, withText) {
+    const dark = isDark(), label = dark ? 'Přepnout na světlý vzhled' : 'Přepnout na tmavý vzhled';
+    return h('button', { type: 'button', class: 'theme-btn ' + cls, 'aria-label': label, title: label, onclick: () => { S.settings.theme = isDark() ? 'light' : 'dark'; S.sT = Date.now(); applyTheme(); save(); } },
+      icon(dark ? 'sun' : 'moon'), withText ? h('span', null, dark ? 'Světlý vzhled' : 'Tmavý vzhled') : null);
+  }
+  function renderStreaks() {
+    const tb0 = $('.topbar'), tp0 = document.getElementById('top-profile');
+    const tt = themeBtn('top-theme'); tt.id = 'top-theme';
+    const ott = document.getElementById('top-theme'); if (ott) ott.replaceWith(tt); else if (tb0 && tp0) tb0.insertBefore(tt, tp0);
+    const st = themeBtn('side-theme', true); st.id = 'side-theme';
+    const ost = document.getElementById('side-theme'), sf0 = $('.side-foot'); if (ost) ost.replaceWith(st); else if (sf0) sf0.append(st);
+    if (!C) return;
+    const tb = $('.topbar'), tp = document.getElementById('top-profile');
+    const top = streakEl('top-streak'); top.id = 'top-streak';
+    const ot = document.getElementById('top-streak'); if (ot) ot.replaceWith(top); else if (tb && tp) tb.insertBefore(top, document.getElementById('top-theme') || tp);
+    const side = streakEl('side-streak', true); side.id = 'side-streak';
+    const os = document.getElementById('side-streak'), sf = $('.side-foot'); if (os) os.replaceWith(side); else if (sf) sf.prepend(side);
+  }
+  function flameToast() {
+    const n = streak();
+    $('.toast')?.remove(); clearTimeout(toastT);
+    const t = h('div', { class: 'toast flame-toast', role: 'status' });
+    t.innerHTML = FLAME;
+    t.append(n > 1 ? `${n}. den v řadě! Ohýnek hoří dál.` : 'Ohýnek zapálen! Přijď zítra a série poroste.');
+    document.body.append(t);
+    toastT = setTimeout(() => t.remove(), 3600);
+  }
+  function applyProfile() {
+    const u = C ? unlocked() : { av: new Set(AV_FREE), bg: new Set(['']) }, p = S.prof || {};
+    const bg = u.bg.has(p.bg) ? p.bg : '';
+    if (bg) document.documentElement.setAttribute('data-bg', bg); else document.documentElement.removeAttribute('data-bg');
+    const tp = document.getElementById('top-profile');
+    if (tp) { tp.classList.toggle('has-av', !!(p.av && u.av.has(p.av))); if (p.av && u.av.has(p.av)) tp.replaceChildren(avatarEl(p.av, 'top')); else if (tp.dataset.icon) tp.innerHTML = tp.dataset.icon; }
+    renderStreaks();
+  }
+
+  function confetti() {
+    const box = h('div', { class: 'confetti', 'aria-hidden': 'true' });
+    const cols = ['#f4a6c0', '#c9b6f2', '#9fd8c5', '#ffd59e', '#a8d4f5', '#f7c6d6'];
+    for (let i = 0; i < 36; i++) box.append(h('i', { style: `left:${Math.random() * 100}%;background:${cols[i % cols.length]};animation-delay:${(Math.random() * 0.6).toFixed(2)}s;animation-duration:${(1.6 + Math.random() * 1.2).toFixed(2)}s;--r:${Math.round(Math.random() * 720 - 360)}deg;--x:${Math.round(Math.random() * 80 - 40)}px` }));
+    return box;
+  }
+  function celebrate(list) {
+    $('.reward-modal')?.remove();
+    const first = list[0], n = list.length;
+    const close = () => { m.classList.add('out'); setTimeout(() => m.remove(), 200); };
+    const use = first.av
+      ? h('button', { class: 'btn accent', type: 'button', onclick: () => { setProf('av', first.av); close(); toast('Profilovka nastavena'); } }, 'Nastavit jako profilovku')
+      : h('button', { class: 'btn accent', type: 'button', onclick: () => { setProf('bg', first.bg); close(); toast('Pozadí nastaveno'); } }, 'Použít pozadí');
+    const m = h('div', { class: 'reward-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Nová odměna' },
+      h('div', { class: 'reward-card' }, confetti(),
+        h('span', { class: 'eyebrow' }, n > 1 ? `${n} ${plural(n, 'nová odměna', 'nové odměny', 'nových odměn')}` : 'Nová odměna'),
+        h('div', { class: 'reward-hero' }, rewardEl(first, 'xl')),
+        h('h2', null, first.name),
+        h('p', null, first.how),
+        h('p', { class: 'reward-got' }, 'Získáváš ' + rewardName(first).replace(/^profilovka/, 'profilovku')),
+        n > 1 ? h('div', { class: 'reward-more' }, list.slice(1).map((b) => h('div', { class: 'reward-mini' }, rewardEl(b, 'sm'), h('span', null, h('b', null, b.name), h('small', null, rewardName(b)))))) : null,
+        h('div', { class: 'row reward-actions' }, use, h('button', { class: 'btn', type: 'button', onclick: close }, 'Pokračovat')),
+        h('a', { href: '#profil', onclick: () => close() }, 'Všechny odměny v profilu')));
+    m.addEventListener('click', (e) => { if (e.target === m) close(); });
+    document.body.append(m);
+    use.focus({ preventScroll: true });
+  }
+
+  // ---------- topic and module tests (checkpoints of the main progress) ----------
+  function viewCheckpointTest(main, kind, id) {
+    const isTopic = kind === 't', t = isTopic ? topicById(id) : null;
+    const pool = isTopic ? t.questions : topicsOf(id).flatMap((x) => x.questions);
+    const n = isTopic ? 12 : 20;
+    const title = isTopic ? 'Test tématu: ' + short(t) : 'Test modulu ' + id;
+    const P = progressOf(S), best = isTopic ? P.topic[t.id].best : P.mod[id].best;
+    const back = isTopic ? { href: 'tema-' + t.id, label: t.title } : { href: 'lekce', label: 'Lekce' };
+    const lessonsLeft = isTopic ? P.topic[t.id].L - P.topic[t.id].done : P.mod[id].L - P.mod[id].done;
+    main.append(h('div', { class: 'wrap' },
+      h('a', { class: 'back', href: '#' + back.href }, icon('left'), back.label),
+      h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, isTopic ? `Modul ${t.module} · test tématu` : 'Test modulu'), h('h1', null, isTopic ? short(t) : 'Modul ' + id + ' celý'),
+        h('p', null, isTopic ? `${n} otázek z celého tématu. Výsledek uvidíš po odevzdání. Do pokroku se počítá od ${PASS} %.` : `${n} otázek ze všech témat modulu (${topicsOf(id).map(short).join(', ')}). Výsledek uvidíš po odevzdání. Do pokroku se počítá od ${PASS} %.`)),
+      h('div', { class: 'card stack' },
+        h('div', { class: 'row' }, h('span', { style: 'flex:1' }, 'Nejlepší výsledek'), h('b', { class: 'num' }, best == null ? 'zatím žádný' : best + ' %'), best != null && best >= PASS ? h('span', { class: 'pill ok' }, 'splněno') : null),
+        lessonsLeft > 0 ? h('p', { class: 'muted' }, `Ještě ti ${plural(lessonsLeft, 'zbývá', 'zbývají', 'zbývá')} ${lessonsLeft} ${plural(lessonsLeft, 'lekce', 'lekce', 'lekcí')}. Test můžeš zkusit hned, ale po lekcích půjde líp.`) : null,
+        h('div', null, h('button', { class: 'btn accent', type: 'button', onclick: () => start() }, 'Spustit test', icon('right'))))));
+    function start() {
+      let qs;
+      if (isTopic) qs = shuffle(pool).slice(0, n);
+      else { const ts = topicsOf(id), per = Math.ceil(n / ts.length); qs = shuffle(ts.flatMap((x) => shuffle(x.questions).slice(0, per))).slice(0, n); }
+      main.replaceChildren();
+      runQuiz(main, { title, back, questions: qs, mode: 'exam', kind: { k: kind, id }, onDone: (res) => [h('a', { class: 'btn primary', href: '#profil' }, 'Můj pokrok', icon('right'))] });
+    }
+  }
+  const testBtn = (kind, id, label, cls) => h('a', { class: 'btn small' + (cls ? ' ' + cls : ''), href: '#' + (kind === 't' ? 'testtema-' : 'testmodul-') + id }, label);
+
+  // ---------- my profile: progress, activity, badges, collection ----------
+  function viewProfile(main) {
+    const P = progressOf(S), x = rewardCtx(S), B = badges(), earned = new Set(earnedOf(x).map((b) => b.id)), U = unlocked(), prof = S.prof || {};
+    const st = streak(), activeDays = Object.values(S.days).filter((c) => c > 0).length;
+    const checks = (S.log || []).filter((e) => e.k === 'l');
+    const avgCheck = checks.length ? Math.round(checks.reduce((a, e) => a + scoreOf(e), 0) / checks.length) : null;
+    const nb = nextBadge(x);
+    let chart = null, lastW = 0;
+    const timeBox = h('div', { class: 'stack' }, h('p', { class: 'muted' }, Sync.uid ? 'Načítám čas v kurzu…' : 'Čas v kurzu se měří jen u přihlášeného účtu.'));
+    const row3 = (label, v, max) => h('div', { class: 'prog-row' }, h('span', null, label), h('div', { class: 'bar ok' }, h('i', { style: `width:${(v / max) * 100}%` })), h('b', { class: 'num' }, `${v}/${max}`));
+    const modCard = (m) => {
+      const M = P.mod[m];
+      return h('div', { class: 'card stack mod-card' },
+        h('div', { class: 'row' }, h('h3', { style: 'flex:1' }, 'Modul ' + m), h('b', { class: 'num pct-big' }, pct(M.frac) + ' %')),
+        h('div', { class: 'bar ok' }, h('i', { style: `width:${pct(M.frac)}%` })),
+        topicsOf(m).map((t) => { const T = P.topic[t.id]; return h('div', { class: 'mod-topic' },
+          h('div', { style: 'min-width:0;flex:1' }, h('a', { href: '#tema-' + t.id, class: 't' }, short(t)), h('div', { class: 'muted s' }, `lekce ${T.done}/${T.L} · test ${T.best == null ? 'zatím ne' : T.best + ' %'}`)),
+          T.passed ? h('span', { class: 'pill ok' }, icon('check'), 'test') : testBtn('t', t.id, 'Test tématu', T.done === T.L ? 'accent' : '')); }),
+        h('div', { class: 'mod-topic' }, h('div', { style: 'min-width:0;flex:1' }, h('span', { class: 't' }, 'Test modulu ' + m), h('div', { class: 'muted s' }, M.best == null ? 'zatím nezkoušeno' : 'nejlépe ' + M.best + ' %')),
+          M.passed ? h('span', { class: 'pill ok' }, icon('check'), 'splněno') : testBtn('m', m, 'Test modulu', M.tPassed === M.T ? 'accent' : '')));
+    };
+    const badgeCard = (b) => {
+      const got = earned.has(b.id), [v, max] = b.p(x), hide = b.secret && !got;
+      return h('div', { class: 'badge-card' + (got ? ' got' : '') },
+        h('div', { class: 'badge-img' }, hide ? h('span', { class: 'av av-md av-secret' }, '?') : rewardEl(b, 'md'), got ? null : h('span', { class: 'lock' }, icon('lock'))),
+        h('b', null, hide ? 'Tajná odměna' : b.name),
+        h('span', { class: 'muted' }, hide ? 'Přijdeš na ni časem.' : b.how),
+        got ? h('span', { class: 'got-l' }, icon('check'), 'získáno') : (max > 1 && !hide ? h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (v / max) * 100)}%` })) : null));
+    };
+    const avGrid = h('div', { class: 'pick-grid' }, [...AV_FREE, ...B.filter((b) => b.av).map((b) => b.av)].map((id) => {
+      const ok = U.av.has(id), b = B.find((y) => y.av === id), hide = b && b.secret && !ok;
+      return h('button', { type: 'button', class: 'pick', 'aria-pressed': String(prof.av === id), disabled: !ok, title: ok ? AV_NAME[id] : hide ? 'Tajná odměna' : 'Odemkne se: ' + b.how,
+        onclick: () => { setProf('av', prof.av === id ? '' : id); route(); } }, hide ? h('span', { class: 'av av-md av-secret' }, '?') : avatarEl(id, 'md'), h('span', null, hide ? '???' : AV_NAME[id]), ok ? null : h('span', { class: 'lock' }, icon('lock')));
+    }));
+    const bgGrid = h('div', { class: 'pick-grid' }, BGS.map((g) => {
+      const ok = U.bg.has(g.id), b = B.find((y) => y.bg === g.id);
+      return h('button', { type: 'button', class: 'pick', 'aria-pressed': String((prof.bg || '') === g.id), disabled: !ok, title: ok ? g.name : 'Odemkne se: ' + b.how,
+        onclick: () => { setProf('bg', g.id); route(); } }, bgSwatch(g.id, 'md'), h('span', null, g.name), ok ? null : h('span', { class: 'lock' }, icon('lock')));
+    }));
+    const recent = (S.log || []).slice(-6).reverse();
+    const nameOf = (e) => (e.k === 'l' ? (IDX.lessons[e.id] ? 'Ověření: ' + IDX.lessons[e.id].title : 'Ověření lekce') : e.k === 't' ? 'Test tématu: ' + (topicById(e.id) ? short(topicById(e.id)) : e.id) : 'Test modulu ' + e.id);
+    const wrap = h('div', { class: 'wrap' },
+      h('div', { class: 'profile-head card' },
+        h('button', { type: 'button', class: 'profile-av', 'aria-label': 'Změnit profilovku', onclick: () => $('#sbirka').scrollIntoView({ behavior: 'smooth' }) }, avatarEl(prof.av && U.av.has(prof.av) ? prof.av : '', 'lg')),
+        h('div', { class: 'stack', style: 'gap:4px;min-width:0;flex:1 1 180px' }, h('span', { class: 'eyebrow' }, 'Můj profil'), h('h1', { class: 'ellipsis' }, Sync.email || 'Můj pokrok'),
+          h('span', { class: 'muted' }, `${earned.size} z ${B.length} odznaků`), streakEl('streak-chip', true)),
+        h('a', { class: 'btn small ghost', href: '#nastaveni' }, icon('gear'), 'Nastavení')),
+      h('section', { class: 'card prog-hero' },
+        ring(P.frac, pct(P.frac) + ' %', 'var(--accent)'),
+        h('div', { class: 'stack', style: 'gap:10px;flex:1;min-width:0' },
+          h('h3', null, 'Můj pokrok v kurzu'),
+          row3('Lekce s ověřením', P.lessons, P.Ls), row3('Testy témat', P.tPassed, P.T), row3('Testy modulů', P.mPassed, P.M),
+          h('p', { class: 'muted s' }, `Lekce tvoří polovinu pokroku, testy témat a testy modulů po čtvrtině. Test se počítá od ${PASS} %. Kartičky a mapa jsou na procvičení a do pokroku se nepočítají.`))),
+      nb ? h('a', { class: 'card next-reward', href: nb.b.id.startsWith('tema-') ? '#testtema-' + nb.b.id.slice(5) : nb.b.id.startsWith('modul-') ? '#testmodul-' + nb.b.id.slice(6) : '#' + nextStep().href },
+        rewardEl(nb.b, 'md'), h('div', { class: 'stack', style: 'gap:4px;min-width:0;flex:1' }, h('span', { class: 'eyebrow' }, 'Nejbližší odměna'), h('b', null, `${nb.b.name}: ${rewardName(nb.b)}`), h('span', { class: 'muted s' }, nb.b.how + (nb.max > 1 ? ` Máš ${Math.min(nb.v, nb.max)} z ${nb.max}.` : '')), nb.max > 1 ? h('div', { class: 'bar' }, h('i', { style: `width:${nb.f * 100}%` })) : null)) : null,
+      h('section', { class: 'stack' }, h('h2', null, 'Po modulech'), h('div', { class: 'grid mod-grid' }, modules().map(modCard))),
+      h('section', { class: 'stack' }, h('h2', null, 'Aktivita'),
+        h('div', { class: 'kpis' },
+          h('div', { class: 'card kpi' }, h('span', { class: 'eyebrow' }, 'Ohýnek'), h('b', { class: 'num' }, st + ' ' + plural(st, 'den', 'dny', 'dní')), h('span', { class: 'muted' }, 'nejdelší série ' + x.dMax)),
+          h('div', { class: 'card kpi' }, h('span', { class: 'eyebrow' }, 'Dní s učením'), h('b', { class: 'num' }, activeDays), h('span', { class: 'muted' }, 'celkem')),
+          h('div', { class: 'card kpi' }, h('span', { class: 'eyebrow' }, 'Ověření lekcí'), h('b', { class: 'num' }, avgCheck == null ? '–' : avgCheck + ' %'), h('span', { class: 'muted' }, checks.length ? `průměr z ${checks.length} · ${x.perfect}× na 100 %` : 'zatím žádné')),
+          h('div', { class: 'card kpi' }, h('span', { class: 'eyebrow' }, 'Test nanečisto'), h('b', { class: 'num' }, S.tests.length ? x.bestExam + ' %' : '–'), h('span', { class: 'muted' }, S.tests.length ? `nejlépe · ${S.tests.length}× zkoušeno` : 'zatím nezkoušeno'))),
+        h('div', { class: 'card stack' }, h('h3', null, 'Čas v kurzu za 14 dní (minuty)'), timeBox),
+        recent.length ? h('div', { class: 'card stack' }, h('h3', null, 'Poslední ověření a testy'), h('table', { class: 'num-table' }, h('tbody', null, recent.map((e) => h('tr', null, h('td', null, nameOf(e)), h('td', { class: 'muted', style: 'white-space:nowrap' }, new Date(e.ts).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' })), h('td', { class: 'v' }, scoreOf(e) + ' %')))))) : null),
+      h('section', { class: 'stack' }, h('h2', null, 'Odznaky'), h('p', { class: 'muted' }, 'Za každý odznak dostaneš novou profilovku nebo pozadí.'), h('div', { class: 'badge-grid' }, B.map(badgeCard))),
+      h('section', { class: 'stack', id: 'sbirka' }, h('h2', null, 'Profilovka'), avGrid, h('h2', null, 'Pozadí'), bgGrid));
+    main.append(wrap);
+    const ro = new ResizeObserver(() => { const w = timeBox.clientWidth; if (chart && w && Math.abs(w - lastW) > 4) { lastW = w; chart._draw(); } });
+    ro.observe(timeBox);
+    let alive = true;
+    if (Sync.uid && window.KurzCloud && window.KurzCloud.myStats) {
+      window.KurzCloud.myStats(Sync.uid).then((d) => {
+        if (!alive) return;
+        const end = today(), days = d && d.days ? d.days : {};
+        const rows = Array.from({ length: 14 }, (_, i) => { const k = dayKey(end - 13 + i); return { k, label: fmtDay(k), t: days[k] || {}, tt: sumOf(days[k]) }; }).map((r) => ({ ...r, v: Math.round(r.tt / 60) }));
+        const week = rows.slice(-7).reduce((a, r) => a + r.tt, 0), total = Object.values(days).reduce((a, v) => a + sumOf(v), 0);
+        chart = barChart(rows, 'Čas v kurzu po dnech v minutách', (v) => (Number.isInteger(v) ? String(v) : null),
+          (r) => [h('b', null, fmtDay(r.k) + ': ' + fmtDur(r.tt)), ...(r.tt ? AREAS.filter(([a]) => r.t[a] >= 30).map(([a, l]) => h('div', null, l + ' · ' + fmtDur(r.t[a]))) : [h('div', null, 'nic')])]);
+        timeBox.replaceChildren(h('p', { class: 'muted' }, `Posledních 7 dní ${fmtDur(week)}, celkem ${fmtDur(total)}. Počítá se jen čas, kdy je kurz na obrazovce a pracuješ s ním.`), chart);
+        lastW = timeBox.clientWidth; chart._draw();
+      }).catch(() => { if (alive) timeBox.replaceChildren(h('p', { class: 'muted' }, 'Čas se teď nepodařilo načíst.')); });
+    }
+    return () => { alive = false; ro.disconnect(); };
+  }
+
+  function moduleTestCard(m) {
+    const M = progressOf(S).mod[m];
+    return h('div', { class: 'card mod-test' }, icon('test'),
+      h('div', { class: 'stack', style: 'gap:2px;flex:1;min-width:0' }, h('b', null, `Test modulu ${m}`),
+        h('span', { class: 'muted s' }, M.best == null ? `20 otázek ze všech témat modulu. Do pokroku se počítá od ${PASS} %.` : `Nejlépe ${M.best} %` + (M.passed ? '' : ` · počítá se od ${PASS} %`))),
+      M.passed ? h('span', { class: 'pill ok' }, icon('check'), 'splněno') : testBtn('m', m, 'Spustit', M.tPassed === M.T ? 'accent' : ''));
+  }
+  function checkpointList() {
+    const P = progressOf(S);
+    const row = (href, m, label, best, passed) => h('a', { class: 'cp-row', href }, h('span', { class: 'mono' }, 'M' + m), h('span', { class: 't' }, label), h('b', { class: 'num' }, best == null ? '–' : best + ' %'), passed ? h('span', { class: 'pill ok' }, icon('check')) : h('span', { class: 'pill' }, 'spustit'));
+    return h('div', { class: 'cp-list' }, modules().map((m) => [
+      ...topicsOf(m).map((t) => row('#testtema-' + t.id, m, 'Test tématu: ' + short(t), P.topic[t.id].best, P.topic[t.id].passed)),
+      row('#testmodul-' + m, m, `Test modulu ${m}`, P.mod[m].best, P.mod[m].passed),
+    ]));
+  }
+
   // ---------- router ----------
   const NAV = [
     { id: 'domu', label: 'Přehled', icon: 'home', tab: true },
@@ -411,11 +778,12 @@
     { id: 'chyby', label: 'Moje chyby', icon: 'redo', badge: () => wrongList().length },
     { id: 'cisla', label: 'Čísla a data', icon: 'hash' },
     { id: 'pojmy', label: 'Slovníček pojmů', icon: 'search' },
+    { id: 'profil', label: 'Můj profil', icon: 'star' },
     { id: 'nastaveni', label: 'Nastavení', icon: 'gear' },
   ];
   let cleanup = null;
   function renderNav(cur) {
-    const tp = document.getElementById('top-profile'); if (tp) { if (cur === 'nastaveni') tp.setAttribute('aria-current', 'page'); else tp.removeAttribute('aria-current'); }
+    const tp = document.getElementById('top-profile'); if (tp) { if (cur === 'nastaveni' || cur === 'profil') tp.setAttribute('aria-current', 'page'); else tp.removeAttribute('aria-current'); }
     const side = $('#sidenav'), tab = $('#tabbar');
     side.replaceChildren(...NAV.map((n) => {
       const b = n.badge ? n.badge() : 0;
@@ -429,6 +797,7 @@
   function route() {
     if (!C || (window.KurzCloud && !Sync.uid)) return;
     if (cleanup) { try { cleanup(); } catch (e) { /* ignore */ } cleanup = null; }
+    applyProfile();
     const hash = decodeURIComponent(location.hash.slice(1)) || 'domu';
     const main = $('#main');
     main.replaceChildren();
@@ -441,6 +810,9 @@
     else if (head === 'l' && IDX.lessons[arg]) { nav = 'lekce'; viewLesson(main, IDX.lessons[arg]); }
     else if (head === 'kviz' && topicById(arg)) { nav = 'lekce'; viewTopicQuiz(main, topicById(arg)); }
     else if (head === 'karticky') { nav = 'karticky'; viewCards(main, arg && topicById(arg) ? arg : ''); }
+    else if (head === 'testtema' && arg !== 'mapa' && topicById(arg)) { nav = 'lekce'; viewCheckpointTest(main, 't', arg); }
+    else if (head === 'testmodul' && modules().map(String).includes(arg)) { nav = 'lekce'; viewCheckpointTest(main, 'm', +arg); }
+    else if (hash === 'profil') { cleanup = viewProfile(main); }
     else if (hash === 'test') viewTestSetup(main);
     else if (hash === 'chyby') viewWrong(main);
     else if (hash === 'mapa') { cleanup = viewMap(main); }
@@ -451,6 +823,7 @@
     else { nav = 'domu'; viewHome(main); }
     renderNav(nav);
     window.scrollTo(0, 0);
+    setTimeout(checkRewards, 600);
   }
   const go = (h) => { if (location.hash === '#' + h) route(); else location.hash = h; };
 
@@ -458,8 +831,15 @@
   function nextStep() {
     const due = dueCount();
     if (due >= 15) return { e: 'Opakování', t: `Máš ${due} kartiček k zopakování`, p: 'Rozložené opakování je nejúčinnější způsob, jak si látku udržet. Začni jím.', href: 'karticky', b: 'Opakovat kartičky' };
-    const nextL = IDX.lessonOrder.find((id) => !S.lessons[id]);
-    if (nextL) { const l = IDX.lessons[nextL], t = topicById(l._topic); return { e: `${t.title} · lekce ${l._n}`, t: l.title, p: 'Přečti si lekci a hned si ověř pár otázkami, co si z ní pamatuješ.', href: 'l-' + l.id, b: 'Otevřít lekci' }; }
+    const P = progressOf(S);
+    for (const m of modules()) {
+      for (const t of topicsOf(m)) {
+        const l = t.lessons.find((x) => !S.lessons[x.id]);
+        if (l) return { e: `${t.title} · lekce ${l._n}`, t: l.title, p: 'Přečti si lekci a hned si ověř pár otázkami, co si z ní pamatuješ.', href: 'l-' + l.id, b: 'Otevřít lekci' };
+        if (!P.topic[t.id].passed) return { e: `Modul ${m} · test tématu`, t: short(t), p: `Lekce tohoto tématu máš prošlé. Dej si test z celého tématu, do pokroku se počítá od ${PASS} %.`, href: 'testtema-' + t.id, b: 'Spustit test tématu' };
+      }
+      if (!P.mod[m].passed) return { e: 'Test modulu', t: `Modul ${m} celý`, p: `Všechna témata modulu ${m} máš splněná. Poslední krok je test z celého modulu.`, href: 'testmodul-' + m, b: 'Spustit test modulu' };
+    }
     const weakest = C.topics.map((t) => ({ t, s: topicStats(t).qs })).sort((a, b) => a.s - b.s)[0];
     if (weakest && weakest.s < 0.8) return { e: 'Procvičování', t: weakest.t.title, p: `Tady máš zatím zvládnuto ${pct(weakest.s)} % otázek. Projeď kvíz z tohoto tématu.`, href: 'kviz-' + weakest.t.id, b: 'Spustit kvíz' };
     return { e: 'Generálka', t: 'Test nanečisto', p: 'Látku máš prošlou. Zkus si celý test s časovým limitem jako ve škole.', href: 'test', b: 'Spustit test' };
@@ -480,8 +860,11 @@
             ? [h('span', { class: 'eyebrow' }, 'Do testu zbývá'), h('div', { class: 'big' }, days), h('span', { class: 'muted' }, plural(days, 'den', 'dny', 'dní') + ' · ' + new Date(S.settings.testDate).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'long' }))]
             : [h('span', { class: 'eyebrow' }, 'Termín testu'), h('p', null, 'Zadej datum testu a kurz ti rozplánuje učení na každý den.'), h('a', { class: 'btn small', href: '#nastaveni' }, 'Nastavit datum')],
           h('div', { class: 'row', style: 'margin-top:8px' }, h('div', { class: 'bar ok', style: 'flex:1' }, h('i', { style: `width:${pct(ov)}%` })), h('b', { class: 'num' }, pct(ov) + ' %')),
-          h('span', { class: 'muted', style: 'font-size:var(--t-xs)' }, 'celkem zvládnuto' + (st ? ` · ${st} ${plural(st, 'den', 'dny', 'dní')} v řadě` : '')))),
+          h('span', { class: 'muted', style: 'font-size:var(--t-xs)' }, 'pokrok v kurzu'),
+          streakEl('streak-chip', true))),
     );
+    const nb = nextBadge(rewardCtx(S));
+    if (nb) wrap.append(h('a', { class: 'card next-reward', href: '#profil' }, rewardEl(nb.b, 'md'), h('div', { class: 'stack', style: 'gap:4px;min-width:0;flex:1' }, h('span', { class: 'eyebrow' }, 'Nejbližší odměna'), h('b', null, `${nb.b.name}: ${rewardName(nb.b)}`), h('span', { class: 'muted s' }, nb.b.how + (nb.max > 1 ? ` Máš ${Math.min(nb.v, nb.max)} z ${nb.max}.` : '')), nb.max > 1 ? h('div', { class: 'bar' }, h('i', { style: `width:${nb.f * 100}%` })) : null), icon('right')));
     if (days != null && days > 0) {
       const due = dueCount();
       const perDay = Math.ceil(lessonsLeft / Math.max(1, days - 1));
@@ -500,7 +883,7 @@
             h('div', { class: 'row' }, h('span', { class: 'eyebrow' }, 'Modul ' + t.module), h('span', { class: 'pct' }, pct(s.score) + ' %')),
             h('h3', null, t.title), h('p', null, t.summary),
             h('div', { class: 'bar' }, h('i', { style: `width:${pct(s.score)}%` })),
-            h('span', { class: 'mono muted' }, `${s.done}/${s.L} lekcí · ${t.questions.length} otázek · ${t.flashcards.length} kartiček`));
+            h('span', { class: 'mono muted' }, `${s.done}/${s.L} lekcí · ${s.best == null ? 'test zatím ne' : 'test ' + s.best + ' %' + (s.passed ? ' ✓' : '')}`));
         }),
         h('a', { class: 'card topic-card', href: '#mapa' }, h('div', { class: 'row' }, h('span', { class: 'eyebrow' }, 'Všechny moduly'), h('span', { class: 'pct' }, mapStats().pct + ' %')), h('h3', null, 'Politická mapa světa'), h('p', null, 'Najdi stát na slepé mapě, poznej zvýrazněný stát a nauč se skupiny G7, BRICS, EU a další.'), h('div', { class: 'bar' }, h('i', { style: `width:${mapStats().pct}%` })), h('span', { class: 'mono muted' }, `${mapStats().known} států zvládnuto`)))),
       h('section', { class: 'stack' }, h('h2', null, 'Procvičování'),
@@ -519,14 +902,14 @@
   // ---------- views: lessons ----------
   function viewLessons(main) {
     main.append(h('div', { class: 'wrap' },
-      h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Obsah kurzu'), h('h1', null, 'Lekce'), h('p', null, 'Látka k průběžnému testu: moduly 1 a 2 celé a z modulu 3 těžba surovin a energetika. Každou lekci zakončuje krátké ověření.')),
-      C.topics.map((t) => topicBlock(t))));
+      h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Obsah kurzu'), h('h1', null, 'Lekce'), h('p', null, 'Látka k průběžnému testu: moduly 1 a 2 celé a z modulu 3 těžba surovin a energetika. Každou lekci zakončuje krátké ověření, každé téma test tématu a každý modul test modulu.')),
+      modules().map((m) => [topicsOf(m).map((t) => topicBlock(t)), moduleTestCard(m)])));
   }
   function topicBlock(t, open) {
     const s = topicStats(t);
     return h('section', { class: 'stack' },
-      h('div', { class: 'row' }, h('div', { class: 'stack', style: 'gap:2px;flex:1;min-width:0' }, h('span', { class: 'eyebrow' }, 'Modul ' + t.module + ' · ' + pct(s.score) + ' % zvládnuto'), h('h2', null, h('a', { href: '#tema-' + t.id, style: 'color:inherit;text-decoration:none' }, t.title))),
-        h('a', { class: 'btn small', href: '#kviz-' + t.id }, 'Kvíz'), h('a', { class: 'btn small', href: '#karticky-' + t.id }, 'Kartičky')),
+      h('div', { class: 'row' }, h('div', { class: 'stack', style: 'gap:2px;flex:1;min-width:0' }, h('span', { class: 'eyebrow' }, 'Modul ' + t.module + ' · ' + pct(s.score) + ' % hotovo'), h('h2', null, h('a', { href: '#tema-' + t.id, style: 'color:inherit;text-decoration:none' }, t.title))),
+        testBtn('t', t.id, s.passed ? 'Test ✓' : 'Test', s.done === s.L && !s.passed ? 'accent' : ''), h('a', { class: 'btn small', href: '#kviz-' + t.id }, 'Kvíz'), h('a', { class: 'btn small', href: '#karticky-' + t.id }, 'Kartičky')),
       h('div', { class: 'lesson-list' }, t.lessons.map((l) => h('a', { class: 'lesson-row', href: '#l-' + l.id },
         h('span', { class: 'idx' }, String(l._n).padStart(2, '0')),
         h('div', { style: 'min-width:0' }, h('div', { class: 't' }, l.title), h('div', { class: 's' }, l.source || '')),
@@ -539,6 +922,7 @@
       h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Modul ' + t.module), h('h1', null, t.title), h('p', null, t.summary)),
       h('div', { class: 'tiles' },
         h('div', { class: 'tile stat' }, h('span', null, 'Lekce'), h('b', { class: 'num' }, `${s.done} / ${s.L}`)),
+        h('a', { class: 'tile stat', href: '#testtema-' + t.id }, h('span', null, s.passed ? 'Test tématu ✓' : 'Test tématu'), h('b', { class: 'num' }, s.best == null ? 'spustit' : s.best + ' %')),
         h('div', { class: 'tile stat' }, h('span', null, 'Otázky zvládnuté'), h('b', { class: 'num' }, pct(s.qs) + ' %')),
         h('div', { class: 'tile stat' }, h('span', null, 'Kartičky zapamatované'), h('b', { class: 'num' }, pct(s.cs) + ' %'))),
       topicBlock(t)));
@@ -577,9 +961,9 @@
       runQuiz(main, {
         title: 'Ověření: ' + l.title, back: { href: 'l-' + l.id, label: 'Zpět do lekce' }, questions: checkQs, mode: 'practice',
         onDone: (res) => {
-          S.lessons[l.id] = Date.now(); save();
+          S.lessons[l.id] = Date.now(); logAttempt('l', l.id, res.ok, res.n);
           return [
-            next ? h('a', { class: 'btn primary', href: '#l-' + next.id }, 'Další lekce: ' + next.title, icon('right')) : h('a', { class: 'btn primary', href: '#kviz-' + t.id }, 'Kvíz z celého tématu', icon('right')),
+            next ? h('a', { class: 'btn primary', href: '#l-' + next.id }, 'Další lekce: ' + next.title, icon('right')) : h('a', { class: 'btn primary', href: '#testtema-' + t.id }, 'Test tématu', icon('right')),
             h('a', { class: 'btn', href: '#l-' + l.id, onclick: (e) => { e.preventDefault(); route(); } }, 'Zpět do lekce'),
           ];
         },
@@ -697,7 +1081,7 @@
     const navEl = exam ? h('div', { class: 'qnav' }) : null;
     wrap.append(
       h('a', { class: 'back', href: '#' + cfg.back.href }, icon('left'), cfg.back.label),
-      h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, exam ? 'Test nanečisto' : 'Procvičování'), h('h2', null, cfg.title)),
+      h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, cfg.kind ? (cfg.kind.k === 't' ? 'Test tématu' : 'Test modulu') : exam ? 'Test nanečisto' : 'Procvičování'), h('h2', null, cfg.title)),
       top, body, navEl || '');
     // the top row is built once and only its texts change, so the timer never blinks out and nothing shifts
     const counter = h('span', { class: 'mono qcount' });
@@ -768,13 +1152,15 @@
       const score = pct(ok / qs.length);
       const byTopic = {};
       qs.forEach((q, k) => { const t = q._topic; byTopic[t] = byTopic[t] || { ok: 0, n: 0 }; byTopic[t].n++; if (results[k]) byTopic[t].ok++; });
-      if (exam) { S.tests.push({ ts: Date.now(), score, ok, n: qs.length, byTopic }); S.tests = S.tests.slice(-40); save(); }
+      if (cfg.kind) logAttempt(cfg.kind.k, cfg.kind.id, ok, qs.length);
+      if (exam && !cfg.kind) { S.tests.push({ ts: Date.now(), score, ok, n: qs.length, byTopic }); S.tests = S.tests.slice(-40); save(); }
       const grade = score >= 90 ? ['1', 'Výborně'] : score >= 75 ? ['2', 'Velmi dobře'] : score >= 60 ? ['3', 'Dobře'] : ['4', 'Nedostatečně'];
       wrap.replaceChildren(...[
         h('a', { class: 'back', href: '#' + cfg.back.href }, icon('left'), cfg.back.label),
         h('div', { class: 'card result-hero' }, ring(ok / qs.length, score + ' %'),
-          h('div', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'eyebrow' }, exam ? 'Výsledek testu nanečisto' : 'Výsledek'), h('div', { class: 'grade' }, `${ok} z ${qs.length} správně`),
+          h('div', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'eyebrow' }, cfg.kind ? 'Výsledek testu' : exam ? 'Výsledek testu nanečisto' : 'Výsledek'), h('div', { class: 'grade' }, `${ok} z ${qs.length} správně`),
             exam ? h('div', null, `Podle stupnice předmětu: `, h('b', null, `${grade[0]} – ${grade[1]}`)) : null,
+            cfg.kind ? h('div', { class: score >= PASS ? 'pass-ok' : 'muted' }, score >= PASS ? 'Test splněn, počítá se do pokroku.' : `Do pokroku se test počítá od ${PASS} %. Zkus to znovu, otázky budou jiné.`) : null,
             h('div', { class: 'row' }, cfg.onDone ? cfg.onDone({ ok, n: qs.length }) : null, results.some((r) => r === false) ? h('button', { class: 'btn', onclick: () => { main.replaceChildren(); runQuiz(main, { ...cfg, mode: 'practice', title: 'Oprava chyb', questions: qs.filter((_, k) => results[k] === false) }); } }, 'Zopakovat chybné') : null))),
         Object.keys(byTopic).length > 1 ? h('section', { class: 'card stack' }, h('h3', null, 'Podle témat'), Object.entries(byTopic).map(([tid, v]) => h('div', { class: 'stack', style: 'gap:4px' }, h('div', { class: 'row' }, h('span', { style: 'flex:1;min-width:0' }, topicById(tid).title), h('b', { class: 'num' }, `${v.ok}/${v.n}`)), h('div', { class: 'bar ' + (v.ok / v.n >= 0.75 ? 'ok' : '') }, h('i', { style: `width:${(v.ok / v.n) * 100}%` }))))) : null,
         exam ? h('section', { class: 'stack' }, h('h3', null, 'Projdi si odpovědi'), qs.map((q, k) => { const Q = makeQuestion(q, { mode: 'exam', saved: answers[k], order: orders[k] }); Q.reveal(); return h('div', { class: 'card stack' }, h('span', { class: 'mono ' + (results[k] ? '' : 'muted') }, `${k + 1}. ${results[k] ? '✓ správně' : '✗ špatně'}`), Q.el, !results[k] && Q.opts.extraReveal ? Q.opts.extraReveal() : null, q.explain ? h('div', { class: 'muted', html: mdInline(q.explain) }) : null); })) : null,
@@ -784,11 +1170,11 @@
     }
     show();
   }
-  function ring(frac, label) {
+  function ring(frac, label, color) {
     const r = 54, c = 2 * Math.PI * r;
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.setAttribute('viewBox', '0 0 132 132'); s.setAttribute('class', 'ring');
-    s.innerHTML = `<circle cx="66" cy="66" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="12"/><circle cx="66" cy="66" r="${r}" fill="none" stroke="${frac >= 0.6 ? 'var(--ok)' : 'var(--bad)'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c * frac} ${c}" transform="rotate(-90 66 66)"/><text x="66" y="74" text-anchor="middle" font-size="26">${esc(label)}</text>`;
+    s.innerHTML = `<circle cx="66" cy="66" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="12"/><circle cx="66" cy="66" r="${r}" fill="none" stroke="${color || (frac >= 0.6 ? 'var(--ok)' : 'var(--bad)')}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${c * frac} ${c}" transform="rotate(-90 66 66)"/><text x="66" y="74" text-anchor="middle" font-size="26">${esc(label)}</text>`;
     return s;
   }
 
@@ -811,6 +1197,7 @@
         segField('Časový limit', [[0, 'bez limitu'], [20, '20 min'], [30, '30 min'], [45, '45 min']], minutes, (v) => (minutes = v)),
         segField('Rozsah', [['all', 'vše'], ...C.topics.map((t) => [t.id, short(t)]), ['mapa', 'Politická mapa']], scope, (v) => (scope = v)),
         h('div', null, h('button', { class: 'btn accent', onclick: () => start() }, 'Spustit test', icon('right')))),
+      h('section', { class: 'card stack' }, h('h3', null, 'Testy témat a modulů'), h('p', { class: 'muted' }, `Tyhle testy se počítají do pokroku v kurzu (od ${PASS} %).`), checkpointList()),
       last.length ? h('section', { class: 'card stack' }, h('h3', null, 'Poslední pokusy'), h('table', { class: 'num-table' }, h('tbody', null, last.map((t) => h('tr', null, h('td', null, new Date(t.ts).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })), h('td', null, `${t.ok}/${t.n}`), h('td', { class: 'v' }, t.score + ' %')))))) : null);
     main.append(wrap);
     async function start() {
@@ -991,6 +1378,7 @@
   function applyTheme() {
     const t = S.settings.theme; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme');
     document.documentElement.setAttribute('data-glass', S.settings.glass === 'frost' ? 'frost' : 'clear');
+    applyProfile();
   }
   function viewSettings(main) {
     const date = h('input', { type: 'date', id: 'set-date', value: S.settings.testDate || '' });
@@ -1086,8 +1474,39 @@
       p.total = Object.values(p.days).reduce((a, v) => a + sumOf(v), 0);
       const lastActive = [...p.active].sort().pop();
       p.lastAny = Math.max(p.last, lastActive ? Date.parse(lastActive + 'T12:00') : 0);
+      // main progress, badges and finished steps per day (lessons with their check, tests)
+      const st = p.st ? Object.assign(blank(), p.st) : null;
+      p.P = st ? progressOf(st) : null;
+      p.badges = st ? earnedOf(rewardCtx(st)).length : 0;
+      p.av = st && st.prof ? st.prof.av || '' : '';
+      p.done = {};
+      const add = (k, l, t) => { const d = p.done[k] || (p.done[k] = { lessons: new Set(), tests: [] }); if (l) d.lessons.add(l); if (t) d.tests.push(t); };
+      if (st) {
+        for (const [id, ts] of Object.entries(st.lessons)) if (IDX.lessons[id] && ts) add(kOf(ts), id);
+        for (const e of st.log) { if (e.k === 'l') { if (IDX.lessons[e.id]) add(kOf(e.ts), e.id); } else add(kOf(e.ts), null, { k: e.k, id: e.id, s: scoreOf(e) }); }
+        for (const t of st.tests) add(kOf(t.ts), null, { k: 'x', s: t.score });
+      }
     }
     return Object.values(byId);
+  }
+  const testName = (x) => (x.k === 'x' ? 'test nanečisto' : x.k === 't' ? 'test tématu ' + (topicById(x.id) ? short(topicById(x.id)) : x.id) : 'test modulu ' + x.id);
+  function adminDetail(p) {
+    const P = p.P;
+    const lessonsTxt = (set) => { const by = {}; for (const id of set) { const l = IDX.lessons[id]; if (l) (by[l._topic] = by[l._topic] || []).push(l._n); } return Object.entries(by).map(([tid, ns]) => short(topicById(tid)) + ' ' + ns.sort((a, b) => a - b).join(', ')).join(' · '); };
+    const dayKeys = [...new Set([...Object.keys(p.done), ...Object.keys(p.days).filter((k) => sumOf(p.days[k]) > 0)])].sort().reverse().slice(0, 21);
+    const mark = (best, passed) => (best == null ? '–' : best + ' %' + (passed ? ' ✓' : ''));
+    return h('div', { class: 'admin-detail' },
+      h('div', { class: 'muted' }, `Účet od ${fmtDate(p.created)} · čas celkem ${fmtDur(p.total)} · ${p.badges} ${plural(p.badges, 'odznak', 'odznaky', 'odznaků')}`),
+      P ? h('div', { class: 'ad-mods' }, modules().map((m) => h('div', { class: 'stack', style: 'gap:6px' },
+        h('div', { class: 'row' }, h('b', { style: 'flex:1' }, 'Modul ' + m), h('b', { class: 'num' }, pct(P.mod[m].frac) + ' %')),
+        h('div', { class: 'bar ok' }, h('i', { style: `width:${pct(P.mod[m].frac)}%` })),
+        topicsOf(m).map((t) => { const T = P.topic[t.id]; return h('div', { class: 's' }, `${short(t)}: lekce ${T.done}/${T.L} · test ${mark(T.best, T.passed)}`); }),
+        h('div', { class: 's' }, `Test modulu: ${mark(P.mod[m].best, P.mod[m].passed)}`)))) : h('p', { class: 'muted' }, 'Pokrok zatím není uložený.'),
+      dayKeys.length ? h('div', { class: 'stack', style: 'gap:4px' }, h('b', null, 'Po dnech'), dayKeys.map((k) => {
+        const d = p.done[k], t = sumOf(p.days[k]);
+        const parts = [d && d.lessons.size ? `${d.lessons.size} ${plural(d.lessons.size, 'lekce', 'lekce', 'lekcí')} (${lessonsTxt(d.lessons)})` : null, ...(d ? d.tests.map((x) => testName(x) + ' ' + x.s + ' %') : []), t ? fmtDur(t) + ' v kurzu' : null].filter(Boolean);
+        return h('div', { class: 'ad-day' }, h('span', { class: 'mono' }, fmtDay(k)), h('span', null, parts.join(' · ') || 'procvičování bez dokončené lekce'));
+      })) : null);
   }
 
   function viewAdmin(main) {
@@ -1106,25 +1525,30 @@
       const days = keys.map((k) => {
         const act = ps.filter((p) => p.active.has(k)), t = {};
         for (const p of ps) for (const [a, sec] of Object.entries(p.days[k] || {})) t[a] = (t[a] || 0) + (+sec || 0);
-        return { k, label: fmtDay(k), act, t, tt: sumOf(t), timed: ps.filter((p) => sumOf(p.days[k]) > 0).length };
+        const dn = ps.filter((p) => p.done[k]).map((p) => ({ p, l: p.done[k].lessons.size, t: p.done[k].tests.length }));
+        return { k, label: fmtDay(k), act, t, tt: sumOf(t), timed: ps.filter((p) => sumOf(p.days[k]) > 0).length, dn, les: dn.reduce((a, x) => a + x.l, 0), tst: dn.reduce((a, x) => a + x.t, 0) };
       });
       const time = days.reduce((a, d) => a + d.tt, 0), personDays = days.reduce((a, d) => a + d.timed, 0);
       const activeN = ps.filter((p) => keys.some((k) => p.active.has(k))).length;
       const fresh = ps.filter((p) => p.created && inRange.has(dayKey(dayOfMs(p.created)))).length;
       const firstMeasured = ps.flatMap((p) => Object.keys(p.days)).sort()[0];
+      const withP = ps.filter((p) => p.P), avgP = withP.length ? withP.reduce((a, p) => a + p.P.frac, 0) / withP.length : 0;
+      const lesN = days.reduce((a, d) => a + d.les, 0), tstN = days.reduce((a, d) => a + d.tst, 0);
       const who = (list) => { const names = list.map((p) => p.email || 'účet bez e-mailu'); return names.length > 6 ? [...names.slice(0, 6), `a ${names.length - 6} dalších`] : names; };
       const lidi = (n) => plural(n, 'člověk', 'lidé', 'lidí');
+      const lekci = (n) => n + ' ' + plural(n, 'lekce', 'lekce', 'lekcí'), testu = (n) => n + ' ' + plural(n, 'test', 'testy', 'testů');
       const kpi = (l, v, s) => h('div', { class: 'card kpi' }, h('span', { class: 'eyebrow' }, l), h('b', { class: 'num' }, v), h('span', { class: 'muted' }, s));
       const c1 = barChart(days.map((d) => ({ ...d, v: d.act.length })), 'Aktivní lidé po dnech', (v) => (Number.isInteger(v) ? String(v) : null),
         (r) => [h('b', null, fmtDay(r.k) + ': ' + r.v + ' ' + lidi(r.v)), ...who(r.act).map((n) => h('div', null, n))]);
+      const c3 = barChart(days.map((d) => ({ ...d, v: d.les + d.tst })), 'Dokončené lekce a testy po dnech', (v) => (Number.isInteger(v) ? String(v) : null),
+        (r) => [h('b', null, fmtDay(r.k) + ': ' + lekci(r.les) + ', ' + testu(r.tst)), ...r.dn.slice(0, 6).map((x) => h('div', null, (x.p.email || 'účet bez e-mailu') + ': ' + [x.l ? lekci(x.l) : '', x.t ? testu(x.t) : ''].filter(Boolean).join(', '))), r.dn.length > 6 ? h('div', null, `a ${r.dn.length - 6} dalších`) : null]);
       const c2 = barChart(days.map((d) => ({ ...d, v: Math.round(d.tt / 60) })), 'Čas v kurzu po dnech v minutách', (v) => (Number.isInteger(v) ? String(v) : null),
         (r) => [h('b', null, fmtDay(r.k) + ': ' + fmtDur(r.tt)),
           ...(r.tt ? AREAS.filter(([a]) => r.t[a] >= 30).map(([a, l]) => h('div', null, l + ' · ' + fmtDur(r.t[a]))) : [h('div', null, 'nic naměřeno')]),
           r.timed ? h('div', { class: 'muted' }, 'průměr ' + fmtDur(r.tt / r.timed) + ' na člověka') : null]);
-      charts = [c1, c2];
+      charts = [c1, c3, c2];
       const areaT = AREAS.map(([a, l]) => ({ l, v: days.reduce((s, d) => s + (d.t[a] || 0), 0) })), areaMax = Math.max(1, ...areaT.map((x) => x.v));
       const rows = ps.slice().sort((a, b) => b.lastAny - a.lastAny);
-      const lessonsN = IDX.lessonOrder.length, cardsN = Object.keys(IDX.cards).length;
       body.replaceChildren(
         h('div', { class: 'row', style: 'justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:12px' },
           segField('Období', [[7, '7 dní'], [30, '30 dní'], [90, '90 dní']], N, (v) => { Admin.range = v; draw(); }),
@@ -1133,26 +1557,33 @@
           kpi('Účty', ps.length, fresh ? `${fresh} ${plural(fresh, 'nový', 'nové', 'nových')} za ${N} dní` : `za ${N} dní žádný nový`),
           kpi('Dnes v kurzu', days[N - 1].act.length, lidi(days[N - 1].act.length)),
           kpi(`Aktivní za ${N} dní`, activeN, lidi(activeN)),
-          kpi('Čas v kurzu', fmtDur(time), `za ${N} dní`),
-          kpi('Průměrně', personDays ? fmtDur(time / personDays) : '–', 'na člověka a den')),
+          kpi('Dokončeno', lesN + tstN, `${lekci(lesN)}, ${testu(tstN)} za ${N} dní`),
+          kpi('Průměrný pokrok', pct(avgP) + ' %', 'lekce a testy, bez kartiček'),
+          kpi('Čas v kurzu', fmtDur(time), personDays ? `za ${N} dní · ${fmtDur(time / personDays)} na člověka a den` : `za ${N} dní`)),
         h('section', { class: 'card stack' }, h('h3', null, 'Aktivní lidé po dnech'), h('p', { class: 'muted' }, 'Počet lidí s nějakou aktivitou v kurzu: čtení lekcí, odpovědi na otázky, opakování kartiček.'), c1),
+        h('section', { class: 'card stack' }, h('h3', null, 'Dokončené lekce a testy po dnech'), h('p', { class: 'muted' }, 'Lekce se počítá, když ji člověk dokončí i s ověřením. Testy jsou testy témat, testy modulů a testy nanečisto. Po najetí na sloupec uvidíš, kdo co udělal.'), c3),
         h('section', { class: 'card stack' }, h('h3', null, 'Čas v kurzu po dnech (minuty)'),
           h('p', { class: 'muted' }, 'Počítá se jen čas, kdy je kurz na obrazovce a člověk s ním pracuje. U lekcí a testu stačí pohyb jednou za 3 minuty, jinde zhruba jednou za minutu. ' + (firstMeasured ? `Měří se od ${fmtDate(Date.parse(firstMeasured + 'T12:00'))}.` : 'Zatím nic naměřeno.')), c2),
         h('section', { class: 'card stack' }, h('h3', null, `Kde lidé tráví čas (${N} dní)`),
           h('div', { class: 'area-rows' }, areaT.map((x) => [h('span', null, x.l), h('div', { class: 'bar' }, h('i', { style: `width:${(x.v / areaMax) * 100}%` })), h('b', { class: 'num' }, fmtDur(x.v))]))),
         h('section', { class: 'card stack' }, h('h3', null, 'Lidé'),
+          h('p', { class: 'muted' }, `Pokrok = lekce s ověřením (polovina), testy témat a testy modulů (po čtvrtině); test se počítá od ${PASS} %. Kartičky se do pokroku nepočítají. Klepnutím na řádek otevřeš podrobnosti po modulech a po dnech.`),
           h('div', { class: 'admin-tbl' }, h('table', { class: 'admin-table' },
-            h('thead', null, h('tr', null, ['Účet', 'Od', 'Naposledy', `Čas (${N} dní)`, 'Čas celkem', 'Lekce', 'Testy', 'Kartičky'].map((x, i) => h('th', { class: i > 2 ? 'n' : null }, x)))),
-            h('tbody', null, rows.map((p) => {
-              const st = p.st || {}, tests = st.tests || [], lastT = tests[tests.length - 1];
-              const tRange = keys.reduce((a, k) => a + sumOf(p.days[k]), 0);
-              return h('tr', null,
-                h('td', null, p.email || h('span', { class: 'muted' }, 'e-mail zatím neznámý')),
-                h('td', null, fmtDate(p.created)), h('td', null, fmtDate(p.lastAny)),
-                h('td', { class: 'n' }, fmtDur(tRange)), h('td', { class: 'n' }, fmtDur(p.total)),
-                h('td', { class: 'n' }, Object.keys(st.lessons || {}).filter((id) => IDX.lessons[id]).length + '/' + lessonsN),
-                h('td', { class: 'n' }, tests.length ? tests.length + ' · posl. ' + lastT.score + ' %' : '–'),
-                h('td', { class: 'n' }, Object.keys(st.cards || {}).filter((id) => IDX.cards[id]).length + '/' + cardsN));
+            h('thead', null, h('tr', null, ['Účet', 'Naposledy', `Čas (${N} dní)`, 'Pokrok', 'Lekce', 'Testy témat', 'Testy modulů', 'Odznaky'].map((x, i) => h('th', { class: i > 1 ? 'n' : null }, x)))),
+            h('tbody', null, rows.flatMap((p) => {
+              const P = p.P, tRange = keys.reduce((a, k) => a + sumOf(p.days[k]), 0);
+              const det = h('tr', { class: 'ad-det', hidden: true }, h('td', { colspan: 8 }, adminDetail(p)));
+              const toggle = () => { det.hidden = !det.hidden; tr.setAttribute('aria-expanded', String(!det.hidden)); };
+              const tr = h('tr', { class: 'ad-main', tabindex: '0', 'aria-expanded': 'false', onclick: toggle, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } },
+                h('td', null, h('span', { class: 'ad-acc' }, avatarEl(p.av, 'xs', p.email || '?'), p.email || h('span', { class: 'muted' }, 'e-mail zatím neznámý'))),
+                h('td', null, fmtDate(p.lastAny)),
+                h('td', { class: 'n' }, fmtDur(tRange)),
+                h('td', { class: 'n' }, P ? h('b', null, pct(P.frac) + ' %') : '–'),
+                h('td', { class: 'n' }, P ? P.lessons + '/' + P.Ls : '–'),
+                h('td', { class: 'n' }, P ? P.tPassed + '/' + P.T : '–'),
+                h('td', { class: 'n' }, P ? P.mPassed + '/' + P.M : '–'),
+                h('td', { class: 'n' }, p.badges));
+              return [tr, det];
             }))))),
         h('p', { class: 'muted', style: 'font-size:var(--t-xs)' }, `Načteno v ${new Date(Admin.at).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}. U účtů, které od zavedení přehledu kurz neotevřely, se e-mail a datum založení doplní při příští návštěvě.`));
       lastW = body.clientWidth; charts.forEach((c) => c._draw());
@@ -1513,7 +1944,8 @@
 
   // ---------- boot ----------
   async function boot() {
-    loadLocal(); applyTheme();
+    bgStyles(); loadLocal(); applyTheme();
+    if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderStreaks());
     try {
       const res = await fetch('data/course.json', { cache: 'no-cache' });
       C = await res.json();
@@ -1532,7 +1964,7 @@
       if (a && !e.defaultPrevented && a.getAttribute('href') === (location.hash || '#domu')) { e.preventDefault(); route(); }
     });
     if (window.topojson) loadWorld().then(registerMapQuestions).catch(() => {});
-    if (window.KurzCloud) { const b = $('#boot'); if (b) b.textContent = 'Přihlašování…'; initSync(); } else { route(); setSync(false); appReady(); }
+    if (window.KurzCloud) { const b = $('#boot'); if (b) b.textContent = 'Přihlašování…'; initSync(); } else { Sync.loaded = true; route(); setSync(false); appReady(); }
   }
   // Safari ignores user-scalable=no: stop page pinch-zoom here (the map handles its own two-finger zoom via touch events)
   for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (x) => { if (!(x.target.closest && x.target.closest('.map-box'))) x.preventDefault(); }, { passive: false });
