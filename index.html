@@ -671,8 +671,8 @@ a.tile:active { transform: scale(.97); }
 .bg-pat { position: absolute; inset: 0; background: none center / cover no-repeat; pointer-events: none; }
 :root[data-bg] .backdrop::before, :root[data-bg] .backdrop::after { opacity: 0; }
 .bg-pat::after { content: ""; position: absolute; inset: 0; background: var(--bg-night, #5d3a4c); mix-blend-mode: multiply; opacity: 0; transition: opacity .4s ease; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bg-pat::after { opacity: 1; } }
-:root[data-theme="dark"] .bg-pat::after { opacity: 1; }
+@media (prefers-color-scheme: dark) { :root[data-bg]:not([data-theme="light"]) .bg-pat::after { opacity: 1; } }
+:root[data-theme="dark"][data-bg] .bg-pat::after { opacity: 1; }
 /* streak flame */
 .streak { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); text-decoration: none; font-weight: 800; font-family: var(--f-display); }
 .streak svg { width: 24px; height: 24px; flex: none; overflow: visible; }
