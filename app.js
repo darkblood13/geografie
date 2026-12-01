@@ -452,18 +452,19 @@
   const MOD_AV = { 1: 'glob', 2: 'balon', 3: 'dracek' };
   // backgrounds are whole generated pictures (assets/bg/<id>.webp, thumbnail <id>-mini.webp); l/d = page tint in light/dark,
   // n = night colour: in dark mode the picture is multiplied with it (an evening version of the same picture)
+  // h, c = hue and colourfulness of the whole colour theme that comes with the picture (accent, panels, text, lines)
   const BGS = [
     { id: '', name: 'Starorůžová', l: '#e9c6cb', d: '#2a1b21' },
-    { id: 'levandule', name: 'Levandulové pole', l: '#cdbdd0', d: '#221c2d', n: '#685287' },
-    { id: 'mata', name: 'Mátové lístky', l: '#e7f0df', d: '#1a2621', n: '#3f655d' },
-    { id: 'trpytky', name: 'Třpytky', l: '#e8cdc6', d: '#2d1922', n: '#7e4e67' },
-    { id: 'srdicka', name: 'Srdíčka v oblacích', l: '#efcdd1', d: '#2e1a20', n: '#7e4e67' },
-    { id: 'sakura', name: 'Sakura', l: '#f1dad5', d: '#2b1c22', n: '#7e4e67' },
-    { id: 'hvezdy', name: 'Polární záře', l: '#b4a9d3', d: '#161a2d', n: '#7a72a0' },
-    { id: 'bubliny', name: 'Bublinky', l: '#c9dbe8', d: '#17212b', n: '#486380' },
-    { id: 'mapa', name: 'Mapa světa', l: '#efe2ce', d: '#29211a', n: '#6c564a' },
-    { id: 'zapad', name: 'Západ slunce', l: '#e2c2b4', d: '#2b1b1c', n: '#7c514e' },
-    { id: 'ohnostroj', name: 'Ohňostroj', l: '#c8b9cf', d: '#1b1628', n: '#6c5c88' },
+    { id: 'levandule', name: 'Levandulové pole', l: '#cdbdd0', d: '#221c2d', n: '#685287', h: 268, c: 1 },
+    { id: 'mata', name: 'Mátové lístky', l: '#e7f0df', d: '#1a2621', n: '#3f655d', h: 158, c: 0.85 },
+    { id: 'trpytky', name: 'Třpytky', l: '#e8cdc6', d: '#2d1922', n: '#7e4e67', h: 14, c: 0.8 },
+    { id: 'srdicka', name: 'Srdíčka v oblacích', l: '#efcdd1', d: '#2e1a20', n: '#7e4e67', h: 334, c: 1.15 },
+    { id: 'sakura', name: 'Sakura', l: '#f1dad5', d: '#2b1c22', n: '#7e4e67', h: 350, c: 1 },
+    { id: 'hvezdy', name: 'Polární záře', l: '#b4a9d3', d: '#161a2d', n: '#7a72a0', h: 238, c: 1 },
+    { id: 'bubliny', name: 'Bublinky', l: '#c9dbe8', d: '#17212b', n: '#486380', h: 205, c: 1 },
+    { id: 'mapa', name: 'Mapa světa', l: '#efe2ce', d: '#29211a', n: '#6c564a', h: 26, c: 0.85 },
+    { id: 'zapad', name: 'Západ slunce', l: '#e2c2b4', d: '#2b1b1c', n: '#7c514e', h: 10, c: 1.1 },
+    { id: 'ohnostroj', name: 'Ohňostroj', l: '#c8b9cf', d: '#1b1628', n: '#6c5c88', h: 282, c: 1.1 },
   ];
   const bgById = (id) => BGS.find((b) => b.id === id) || BGS[0];
   // what the badges look at, computed from a saved state
@@ -551,14 +552,30 @@
     return h('span', { class: 'bg-sw bg-sw-' + (size || 'md'), 'aria-hidden': 'true', style: `--sw:${b.l};--sw-d:${b.d};${b.id ? `background-image:url("${bgImg(b.id, true)}")` : ''}` });
   }
   const rewardEl = (b, size) => (b.av ? avatarEl(b.av, size) : bgSwatch(b.bg, size));
+  // the colour theme of a background: the same roles as the old-rose default, in the picture's hue
+  function themeVars(H, C, dark) {
+    const k = (x) => Math.round(x * C), hs = (sat, l, a) => (a == null ? `hsl(${H} ${sat}% ${l}%)` : `hsl(${H} ${sat}% ${l}% / ${a})`);
+    const v = dark ? {
+      accent: hs(k(63), 78), 'accent-ink': hs(40, 12), 'accent-soft': hs(k(63), 78, 0.18), deep: hs(k(60), 86), 'deep-ink': hs(40, 12),
+      surface: hs(20, 19), 'surface-2': hs(18, 24), ink: hs(50, 95), 'ink-2': hs(28, 74), line: hs(100, 92, 0.14),
+      glass: hs(23, 18, 0.68), 'glass-heavy': hs(23, 15, 0.8), 'glass-edge': hs(100, 91, 0.16), 'glass-hi': hs(100, 94, 0.22), 'glass-lo': hs(100, 94, 0.05),
+      focus: hs(100, 85), sea: hs(18, 15), land: hs(15, 32), 'land-line': hs(18, 15), 'logo-tile': hs(13, 19), 'logo-pin': hs(k(70), 64),
+    } : {
+      accent: hs(k(38), 47), 'accent-ink': '#ffffff', 'accent-soft': hs(k(55), 68, 0.22), deep: hs(k(36), 30), 'deep-ink': hs(60, 97),
+      surface: hs(70, 98.5), 'surface-2': hs(45, 93.5), ink: hs(28, 17), 'ink-2': hs(16, 40), line: hs(30, 37, 0.16),
+      glass: hs(70, 98, 0.7), 'glass-heavy': hs(70, 97.5, 0.8), 'glass-edge': 'rgba(255, 255, 255, .72)',
+      focus: hs(k(42), 42), sea: hs(45, 94), land: hs(25, 80), 'land-line': hs(50, 97), 'logo-tile': hs(55, 95), 'logo-pin': hs(k(50), 52),
+    };
+    return Object.entries(v).map(([n, x]) => `--${n}:${x};`).join('');
+  }
   function bgStyles() {
     let css = '';
     for (const b of BGS) {
       if (!b.id) continue;
       const sel = `:root[data-bg="${b.id}"]`;
-      css += `${sel}{--tint:${b.l};--bg-night:${b.n}}${sel} .bg-pat{background-image:url("${bgImg(b.id)}");}@media (prefers-color-scheme: dark){${sel}:not([data-theme="light"]){--tint:${b.d};}}:root[data-theme="dark"][data-bg="${b.id}"]{--tint:${b.d};}`;
+      css += `${sel}{--tint:${b.l};--bg-night:${b.n};${themeVars(b.h, b.c, false)}}${sel} .bg-pat{background-image:url("${bgImg(b.id)}");}@media (prefers-color-scheme: dark){${sel}:not([data-theme="light"]){--tint:${b.d};${themeVars(b.h, b.c, true)}}}:root[data-theme="dark"][data-bg="${b.id}"]{--tint:${b.d};${themeVars(b.h, b.c, true)}}`;
     }
-    document.head.append(h('style', { id: 'bg-styles' }, css));
+    document.body.append(h('style', { id: 'bg-styles' }, css));
     const bd = $('.backdrop'); if (bd && !$('.bg-pat', bd)) bd.append(h('i', { class: 'bg-pat' }));
     const tp = document.getElementById('top-profile'); if (tp && !tp.dataset.icon) tp.dataset.icon = tp.innerHTML;
   }
@@ -603,9 +620,16 @@
     document.body.append(t);
     toastT = setTimeout(() => t.remove(), 3600);
   }
+  // Each account picks its own look (saved in its progress). This device also remembers the last signed-in account's
+  // background and light/dark choice, so the sign-in screen (nobody signed in yet) looks the same for that person.
+  const LOOK_KEY = 'gsh-look';
+  const readLook = () => { try { return JSON.parse(localStorage.getItem(LOOK_KEY) || 'null'); } catch (e) { return null; } };
+  const signedOut = () => !!window.KurzCloud && !Sync.uid;
   function applyProfile() {
     const u = C ? unlocked() : { av: new Set(AV_FREE), bg: new Set(['']) }, p = S.prof || {};
-    const bg = u.bg.has(p.bg) ? p.bg : '';
+    const look = signedOut() ? readLook() : null;
+    const bg = look ? (BGS.some((b) => b.id === look.bg) ? look.bg : '') : u.bg.has(p.bg) ? p.bg : '';
+    if (!look && Sync.uid && Sync.loaded && C) { try { localStorage.setItem(LOOK_KEY, JSON.stringify({ bg, theme: S.settings.theme || 'system' })); } catch (e) { /* ignore */ } }
     if (bg) document.documentElement.setAttribute('data-bg', bg); else document.documentElement.removeAttribute('data-bg');
     const tp = document.getElementById('top-profile');
     if (tp) { tp.classList.toggle('has-av', !!(p.av && u.av.has(p.av))); if (p.av && u.av.has(p.av)) tp.replaceChildren(avatarEl(p.av, 'top')); else if (tp.dataset.icon) tp.innerHTML = tp.dataset.icon; }
@@ -1376,7 +1400,8 @@
 
   // ---------- settings ----------
   function applyTheme() {
-    const t = S.settings.theme; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme');
+    const look = signedOut() ? readLook() : null;
+    const t = look ? look.theme : S.settings.theme; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme');
     document.documentElement.setAttribute('data-glass', S.settings.glass === 'frost' ? 'frost' : 'clear');
     applyProfile();
   }
