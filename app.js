@@ -1661,6 +1661,40 @@
   ];
   const TERR_LECTURE = ['Madeira', 'Aruba', 'Špicberky', 'Faerské ostrovy', 'Nová Kaledonie', 'Bermudy', 'Melilla'];
   const OWNERS = [...new Set(TERR.map((t) => t[1]))];
+  // overview of dependent territories exactly as listed in the summary of the study text (shrnutí opory, "Závislá území"),
+  // EU status from the lecture notes. [mother state iso, name, short name, note]
+  const DEP_OWN = [
+    ['GB', 'Spojené království', 'Británie'], ['FR', 'Francie', 'Francie'], ['US', 'Spojené státy americké', 'USA'], ['NO', 'Norsko', 'Norsko'], ['DK', 'Dánsko', 'Dánsko'],
+    ['NL', 'Nizozemsko', 'Nizozemsko', 'Zdroj uvádí také Nizozemské Antily, souhrnný název nizozemských ostrovů v Karibiku.'], ['FI', 'Finsko', 'Finsko'],
+    ['AU', 'Austrálie', 'Austrálie'], ['NZ', 'Nový Zéland', 'Nový Zéland'], ['ES', 'Španělsko', 'Španělsko'], ['PT', 'Portugalsko', 'Portugalsko'], ['CN', 'Čína', 'Čína'], ['IL', 'Izrael', 'Izrael'],
+  ];
+  const SVMARTIN = 'Ostrov Svatý Martin je rozdělený: francouzská část patří do EU, nizozemská ne.';
+  // [name, mother iso, lat, lon, iso of its own shape on the map, note]
+  const DEP = [
+    ['Anguilla', 'GB', 18.22, -63.05, 'AI'], ['Bermudy', 'GB', 32.3, -64.75, 'BM', 'Pozor, nezaměňovat s Bahamami: ty jsou samostatný stát.'],
+    ['Britské indickooceánské území', 'GB', -7.3, 72.4, 'IO', 'Čagoské ostrovy. Podle přednášky britské území do roku 2024; vojensko-strategické místo (základna) pro Perský záliv a jižní Asii.'],
+    ['Britské Panenské ostrovy', 'GB', 18.43, -64.62, 'VG'], ['Falklandy', 'GB', -51.8, -59.5, 'FK'], ['Gibraltar', 'GB', 36.14, -5.35], ['Guernsey', 'GB', 49.45, -2.58, 'GG'], ['Jersey', 'GB', 49.21, -2.13, 'JE'],
+    ['Jižní Georgie a Jižní Sandwichovy ostrovy', 'GB', -54.4, -36.6], ['Kajmanské ostrovy', 'GB', 19.3, -81.25, 'KY'], ['Ostrov Man', 'GB', 54.24, -4.55, 'IM'], ['Montserrat', 'GB', 16.74, -62.19, 'MS'],
+    ['Pitcairnovy ostrovy', 'GB', -25.07, -130.1, 'PN'], ['Svatá Helena, Ascension a Tristan da Cunha', 'GB', -15.97, -5.7, 'SH'], ['Turks a Caicos', 'GB', 21.7, -71.8, 'TC'],
+    ['Francouzská Guyana', 'FR', 4, -53], ['Francouzská Polynésie', 'FR', -17.6, -149.4, 'PF'], ['Guadeloupe', 'FR', 16.25, -61.55], ['Martinik', 'FR', 14.64, -61.02], ['Mayotte', 'FR', -12.8, 45.15],
+    ['Nová Kaledonie', 'FR', -21.3, 165.5, 'NC'], ['Réunion', 'FR', -21.1, 55.5], ['Svatý Bartoloměj', 'FR', 17.9, -62.83, 'BL'], ['Svatý Martin (francouzská část)', 'FR', 18.07, -63.06, 'MF', SVMARTIN],
+    ['Saint-Pierre a Miquelon', 'FR', 46.9, -56.3, 'PM'], ['Wallis a Futuna', 'FR', -13.3, -176.2, 'WF'], ['Bassas da India, Glorieuses, Europa', 'FR', -17.5, 42, null, 'Malé ostrůvky v Indickém oceánu u Madagaskaru.'], ['Antarktida (francouzská část)', 'FR', -67, 140],
+    ['Americká Samoa', 'US', -14.3, -170.7, 'AS'], ['Americké Panenské ostrovy', 'US', 18.34, -64.9, 'VI'], ['Guam', 'US', 13.44, 144.79, 'GU'], ['Portoriko', 'US', 18.22, -66.5, 'PR'], ['Severní Mariany', 'US', 15.2, 145.75, 'MP'], ['Bakerův ostrov', 'US', 0.19, -176.48],
+    ['Špicberky', 'NO', 78.2, 16], ['Bouvetův ostrov', 'NO', -54.42, 3.36], ['Jan Mayen', 'NO', 71, -8.4],
+    ['Grónsko', 'DK', 72, -40, 'GL'], ['Faerské ostrovy', 'DK', 62, -6.8, 'FO'],
+    ['Aruba', 'NL', 12.5, -69.97, 'AW'], ['Curaçao', 'NL', 12.17, -68.98, 'CW'], ['Bonaire', 'NL', 12.15, -68.27], ['Sint Maarten (nizozemská část Svatého Martina)', 'NL', 18.04, -63.05, 'SX', SVMARTIN], ['Saba', 'NL', 17.63, -63.24], ['Svatý Eustach', 'NL', 17.49, -62.97],
+    ['Alandy', 'FI', 60.2, 20, 'AX'],
+    ['Vánoční ostrov', 'AU', -10.49, 105.62], ['Heardův ostrov', 'AU', -53.1, 73.5], ['Norfolk', 'AU', -29.04, 167.95, 'NF'], ['Kokosové ostrovy', 'AU', -12.17, 96.84], ['Ostrovy Korálového moře', 'AU', -16.5, 150.5], ['Ostrovy Ashmore a Cartier', 'AU', -12.3, 123],
+    ['Cookovy ostrovy', 'NZ', -21.2, -159.8, 'CK'], ['Tokelau', 'NZ', -9.2, -171.8], ['Niue', 'NZ', -19.05, -169.87, 'NU'],
+    ['Kanárské ostrovy', 'ES', 28.3, -15.6], ['Ceuta', 'ES', 35.89, -5.32, null, 'Leží v Africe.'], ['Melilla', 'ES', 35.29, -2.94, null, 'Leží v Africe (zaznělo na přednášce).'],
+    ['Azory', 'PT', 38.5, -28], ['Madeira', 'PT', 32.7, -16.9, null, 'Hornatý ostrov; příznivé podmínky pro pěstování jsou jen na jižním pobřeží.'],
+    ['Hongkong', 'CN', 22.3, 114.17, 'HK', 'Jeden z asijských tygrů (ANIZ).'], ['Macao', 'CN', 22.17, 113.55, 'MO'],
+    ['Pásmo Gazy', 'IL', 31.42, 34.37, null, 'Takto ho uvádí shrnutí studijní opory.'],
+  ].map(([n, o, lat, lon, iso, note]) => ({ n, o, lat, lon, iso, note }));
+  // outermost regions of the EU (OMR): full parts of the state and of the EU (9, lecture); OCT examples from the lecture
+  const DEP_OMR = ['Azory', 'Madeira', 'Kanárské ostrovy', 'Francouzská Guyana', 'Svatý Martin (francouzská část)', 'Guadeloupe', 'Martinik', 'Mayotte', 'Réunion'];
+  const DEP_OCT = ['Nová Kaledonie', 'Francouzská Polynésie'];
+  const DEP_LECT = [...TERR_LECTURE, 'Melilla'];
   const MAPTOPIC = { id: 'mapa', title: 'Politická mapa světa', module: '', summary: '', lessons: [], flashcards: [], questions: [] };
   function terrQuestion(t, i) {
     const others = shuffle(OWNERS.filter((o) => o !== t[1])).slice(0, 3);
@@ -1712,12 +1746,13 @@
     box.append(h('div', { class: 'loading', style: 'min-height:0;height:100%' }, 'Načítám mapu…'));
 
     let mode = 'explore';
-    const MODES = [['explore', 'Prozkoumat'], ['region', '6 regionů'], ['terr', 'Komu patří?'], ['find', 'Najdi stát'], ['name', 'Poznej stát'], ['group', 'Skupiny']];
+    const MODES = [['explore', 'Prozkoumat'], ['region', '6 regionů'], ['dep', 'Závislá území'], ['terr', 'Komu patří?'], ['find', 'Najdi stát'], ['name', 'Poznej stát'], ['group', 'Skupiny']];
     MODES.forEach(([id, l]) => { const b = h('button', { type: 'button', 'aria-pressed': String(id === mode) }, l); b.addEventListener('click', () => { mode = id; $$('button', modeSeg).forEach((x) => x.setAttribute('aria-pressed', String(x === b))); setup(); }); modeSeg.append(b); });
 
     let svg, g, paths, dots, zoom, projection, pathGen, W = 960, H = 560;
     let onPick = () => {};
     let onClose = () => {};
+    let moved = false;
     const prompt = h('div', { class: 'map-prompt' });
     // live content (tapped state, answers, feedback) sits over the bottom of the map so it is always in view, also on phones
     const sheet = h('div', { class: 'map-sheet', hidden: true });
@@ -1762,10 +1797,10 @@
       const small = world.features.filter((f) => f.properties.n && d3.geoArea(f) < 0.00006 && (f.properties.ind || (f.properties.g || []).length));
       dots = g.selectAll('circle.dot').data(small).join('circle').attr('class', 'dot').attr('r', 4).attr('cx', (d) => projection(d3.geoCentroid(d))[0]).attr('cy', (d) => projection(d3.geoCentroid(d))[1]).attr('data-iso', (d) => d.iso)
         .on('click', (ev, d) => { if (!moved) onPick(d); });
-      let moved = false, startXY = null;
+      let startXY = null;
       zoom = d3.zoom().scaleExtent([1, 14]).translateExtent([[panX[0], 0], [panX[1], H]])
         .on('start', (ev) => { moved = false; startXY = ev.sourceEvent ? [ev.sourceEvent.clientX, ev.sourceEvent.clientY] : null; })
-        .on('zoom', (ev) => { g.attr('transform', ev.transform); dots.attr('r', 4 / Math.sqrt(ev.transform.k)); g.selectAll('.pin').attr('r', 9 / Math.sqrt(ev.transform.k)); if (ev.sourceEvent && startXY && ev.sourceEvent.clientX != null && Math.hypot(ev.sourceEvent.clientX - startXY[0], ev.sourceEvent.clientY - startXY[1]) > 6) moved = true; if (ev.sourceEvent && ev.sourceEvent.type === 'wheel') moved = true; })
+        .on('zoom', (ev) => { g.attr('transform', ev.transform); dots.attr('r', 4 / Math.sqrt(ev.transform.k)); g.selectAll('.pin').attr('r', 9 / Math.sqrt(ev.transform.k)); g.selectAll('.tdot').attr('r', 5 / Math.sqrt(ev.transform.k)); if (ev.sourceEvent && startXY && ev.sourceEvent.clientX != null && Math.hypot(ev.sourceEvent.clientX - startXY[0], ev.sourceEvent.clientY - startXY[1]) > 6) moved = true; if (ev.sourceEvent && ev.sourceEvent.type === 'wheel') moved = true; })
         .on('end', () => { setTimeout(() => (moved = false), 0); });
       svg.call(zoom).on('dblclick.zoom', null);
       box.append(prompt, sheet, h('div', { class: 'map-tools' },
@@ -1813,7 +1848,7 @@
     function setup() {
       const tok = ++setupTok;
       if (!paths) return;
-      prompt.replaceChildren(); side.replaceChildren(); sheet.replaceChildren(); onPick = () => {}; onClose = () => {}; setPin(null);
+      prompt.replaceChildren(); side.replaceChildren(); sheet.replaceChildren(); onPick = () => {}; onClose = () => {}; setPin(null); g.selectAll('.tdot').remove();
       if (mode === 'explore') {
         let grp = '';
         const ginfo = h('p', { class: 'muted', style: 'font-size:var(--t-sm)' });
@@ -1870,6 +1905,75 @@
           }
         };
         start();
+      } else if (mode === 'dep') {
+        // overview: pick a mother state or a territory; the state is shaded, its territories get markers
+        let own = '', sel = null;
+        const ownOf = (iso) => DEP_OWN.find((o) => o[0] === iso);
+        const items = () => DEP.filter((t) => !own || t.o === own);
+        const xy = (t) => projection([t.lon, t.lat]);
+        const paint = () => {
+          const its = items(), owners = new Set(own ? [own] : DEP_OWN.map((o) => o[0])), shapes = new Set(its.map((t) => t.iso).filter(Boolean));
+          setCls((d) => (sel && sel.iso === d.iso ? 'target' : shapes.has(d.iso) ? 'hl' : owners.has(d.iso) ? 'member' : ''));
+          g.selectAll('circle.tdot').data(its, (t) => t.n).join('circle').attr('class', (t) => 'tdot' + (sel === t ? ' on' : ''))
+            .attr('cx', (t) => xy(t)[0]).attr('cy', (t) => xy(t)[1]).attr('r', 5 / Math.sqrt(window.d3.zoomTransform(svg.node()).k))
+            .on('click', (ev, t) => { if (!moved) pick(t); });
+          setPin(sel ? sel.lon : null, sel ? sel.lat : null);
+          prompt.replaceChildren(h('div', { class: 'q' }, own ? 'Závislá území: ' + ownOf(own)[2] : 'Závislá území'), h('span', { class: 'score mono' }, its.length + ' území'));
+          $$('[data-dep]', side).forEach((b) => b.setAttribute('aria-pressed', String(!!sel && b.dataset.dep === sel.n)));
+        };
+        const fitOwner = () => {
+          if (!own) return resetZoom();
+          const pts = items().map(xy), [[a0, b0], [a1, b1]] = pathGen.bounds(WORLD.byIso[own]);
+          const xs = [a0, a1, ...pts.map((p) => p[0])], ys = [b0, b1, ...pts.map((p) => p[1])];
+          const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+          const k = Math.min(8, 0.85 / Math.max((x1 - x0) / W, (y1 - y0) / H));
+          svg.transition().duration(600).call(zoom.transform, window.d3.zoomIdentity.translate(W / 2, H / 2).scale(Math.max(1, k)).translate(-(x0 + x1) / 2, -(y0 + y1) / 2));
+        };
+        const card = (t) => h('div', { class: 'info stack' },
+          h('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:nowrap' }, h('h3', null, t.n), h('button', { class: 'sheet-x', type: 'button', 'aria-label': 'Zavřít', onclick: () => { sheet.replaceChildren(); sel = null; paint(); } }, '✕')),
+          h('dl', null, h('dt', null, 'Patří'), h('dd', null, ownOf(t.o)[1]),
+            DEP_OMR.includes(t.n) ? [h('dt', null, 'EU'), h('dd', null, 'Nejvzdálenější region EU (OMR): plnohodnotná součást státu i EU.')] : DEP_OCT.includes(t.n) ? [h('dt', null, 'EU'), h('dd', null, 'Zámořské území (OCT): jen pod správou státu, do EU nepatří.')] : null,
+            DEP_LECT.includes(t.n) ? [h('dt', null, 'Test'), h('dd', null, '★ příklad z přednášky')] : null,
+            t.note ? [h('dt', null, 'Pozn.'), h('dd', null, t.note)] : null),
+          own !== t.o ? h('button', { class: 'btn', type: 'button', onclick: () => setOwn(t.o) }, 'Všechna území: ' + ownOf(t.o)[2]) : null);
+        const pick = (t) => {
+          sel = t; sheet.replaceChildren(card(t)); paint();
+          const f = t.iso && WORLD.byIso[t.iso];
+          if (f && window.d3.geoArea(f) > 0.0005) zoomTo(f, 5); else zoomToPoint(t.lon, t.lat, 5);
+        };
+        const list = h('div', { class: 'dep-list' });
+        const groups = () => DEP_OWN.filter(([o]) => !own || o === own).map(([o, name, , note]) => {
+          const its = DEP.filter((t) => t.o === o);
+          return h('div', { class: 'dep-group' }, h('div', { class: 'dep-head' }, h('b', null, name), h('span', { class: 'mono muted' }, its.length)),
+            h('div', { class: 'chips' }, its.map((t) => h('button', { class: 'chip', type: 'button', 'data-dep': t.n, 'aria-pressed': 'false', onclick: () => pick(t) },
+              DEP_LECT.includes(t.n) ? '★ ' : null, t.n, DEP_OMR.includes(t.n) ? h('span', { class: 'dep-eu' }, 'EU') : null))),
+            note ? h('p', { class: 'muted s', style: 'margin:6px 0 0' }, note) : null);
+        });
+        const setOwn = (o) => {
+          own = o; sel = null; sheet.replaceChildren();
+          $$('.chip[data-own]', side).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.own === own)));
+          list.replaceChildren(...groups()); paint(); fitOwner();
+        };
+        const ownChips = h('div', { class: 'chips' }, [['', 'Všechny státy'], ...DEP_OWN.map(([o, , s]) => [o, s])].map(([o, l]) => h('button', { class: 'chip', type: 'button', 'data-own': o, 'aria-pressed': String(o === own), onclick: () => setOwn(o) }, l)));
+        side.append(
+          h('div', { class: 'card stack dep-card' }, h('b', null, 'Závislá území podle mateřského státu'), ownChips, list),
+          h('div', { class: 'card stack' }, h('b', null, 'Co si pohlídat'),
+            h('div', { class: 'legend' }, h('span', null, h('i', { class: 'sw', style: 'background:var(--deep)' }), 'mateřský stát'), h('span', null, h('i', { class: 'sw', style: 'background:var(--accent)' }), 'závislé území')),
+            h('ul', { class: 'dep-tips' },
+              h('li', null, h('b', null, '★'), ' příklad z přednášky: Madeira, Aruba, Špicberky, Faerské ostrovy, Nová Kaledonie, Bermudy, Melilla.'),
+              h('li', null, h('span', { class: 'dep-eu' }, 'EU'), ' nejvzdálenější region EU (OMR): plnohodnotná součást státu i EU. Je jich 9: Azory, Madeira, Kanárské ostrovy, Francouzská Guyana, Svatý Martin (francouzská část), Guadeloupe, Martinik, Mayotte, Réunion.'),
+              h('li', null, 'Zámořské země a území (OCT) jsou jen pod správou státu a do EU nepatří, např. Nová Kaledonie a Francouzská Polynésie.'),
+              h('li', null, 'Bermudy patří Británii, Bahamy jsou samostatný stát.'),
+              h('li', null, 'Seznam je podle shrnutí studijní opory. Procvičit ho můžeš v záložce Komu patří?'))));
+        list.replaceChildren(...groups());
+        onPick = (d) => {
+          const t = DEP.find((x) => x.iso === d.iso);
+          if (t) return pick(t);
+          if (ownOf(d.iso)) return setOwn(d.iso);
+          sel = null; sheet.replaceChildren(infoCard(d)); paint();
+        };
+        onClose = () => paint();
+        paint(); resetZoom();
       } else if (mode === 'region' || mode === 'terr') {
         const isReg = mode === 'region';
         let queue = [], cur = null, score = 0, asked = 0, total = 0;

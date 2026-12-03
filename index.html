@@ -488,6 +488,16 @@ a.tile:active { transform: scale(.97); }
 .map-box .dot.reg-3 { fill: var(--r3); } .map-box .dot.reg-4 { fill: var(--r4); } .map-box .dot.reg-5 { fill: var(--r5); }
 .map-box .pin { fill: var(--accent); stroke: var(--surface); stroke-width: 2.5; vector-effect: non-scaling-stroke; pointer-events: none; animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
+.map-box .tdot { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: pointer; }
+.map-box .tdot.on { fill: var(--deep); }
+@media (min-width: 900px) { .map-side .dep-card { grid-column: span 2; } }
+.dep-list { display: flex; flex-direction: column; gap: 14px; }
+.dep-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.dep-group .chips { gap: 6px; }
+.dep-group .chip { min-height: 32px; padding: 3px 12px; cursor: pointer; }
+.dep-eu { display: inline-block; font-size: 10px; font-weight: 800; line-height: 1.4; padding: 0 5px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); letter-spacing: .03em; }
+.chip[aria-pressed="true"] .dep-eu { background: rgba(255, 255, 255, .25); color: inherit; }
+.dep-tips { margin: 0; padding-left: 18px; font-size: var(--t-sm); display: grid; gap: 6px; }
 .map-tools { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 6px; }
 .map-tools button { width: 44px; height: 44px; border-radius: 14px; font-size: 1.2rem; font-weight: 700; display: grid; place-items: center; color: var(--ink); transition: transform .1s ease-out; }
 .map-tools button:active { transform: scale(.92); }
@@ -820,7 +830,7 @@ a.tile:active { transform: scale(.97); }
 <script src="firebase-config.js?v=1f4cdc92fd"></script>
 <script src="vendor/cloud.js?v=c3075cd231"></script>
 <script src="assets/odmeny.js?v=1814fa5e94"></script>
-<script src="app.js?v=f7cad5ceb8"></script>
+<script src="app.js?v=a62db69c8e"></script>
 
 </body>
 </html>
