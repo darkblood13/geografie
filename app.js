@@ -85,7 +85,7 @@
 
   // ---------- state & sync ----------
   const LS_KEY = 'gsh-kurz-v1';
-  const blank = () => ({ v: 1, lessons: {}, cards: {}, q: {}, wrong: {}, tests: [], log: [], map: {}, days: {}, prof: {}, pT: 0, seen: {}, settings: { testDate: '', newPerDay: 25, theme: 'system' }, sT: 0, resetAt: 0 });
+  const blank = () => ({ v: 1, lessons: {}, cards: {}, q: {}, wrong: {}, tests: [], ot: {}, log: [], map: {}, days: {}, prof: {}, pT: 0, seen: {}, settings: { testDate: '', newPerDay: 25, theme: 'system' }, sT: 0, resetAt: 0 });
   let S = blank();
   // signed in: every account keeps its own copy in this browser (gsh-kurz-v1:{uid}); without accounts the old key
   const Sync = { uid: null, email: '', created: 0, loaded: false, on: false, timer: null, pending: false, again: false };
@@ -107,6 +107,9 @@
     out.cards = fresh(mapMerge(a.cards, b.cards));
     out.q = fresh(mapMerge(a.q, b.q));
     out.map = fresh(mapMerge(a.map, b.map));
+    // cvičné testy SE_102: newer record wins, but the best score and number of tries never go down
+    out.ot = fresh(mapMerge(a.ot, b.ot));
+    for (const k of Object.keys(out.ot)) { const x = (a.ot || {})[k], y = (b.ot || {})[k]; if (x && y) out.ot[k] = { ...out.ot[k], best: Math.max(x.best || 0, y.best || 0), tries: Math.max(x.tries || 0, y.tries || 0) }; }
     out.seen = fresh(mapMerge(a.seen, b.seen, (e) => e || 0));
     const seenL = new Set(); out.log = [...(a.log || []), ...(b.log || [])].filter((e) => e && e.ts >= out.resetAt && (seenL.has(e.ts + e.k + e.id) ? false : seenL.add(e.ts + e.k + e.id))).sort((x, y) => x.ts - y.ts).slice(-600);
     out.prof = (b.pT || 0) > (a.pT || 0) ? { ...(b.prof || {}) } : { ...(a.prof || {}) };
@@ -315,7 +318,7 @@
     if (hs === 'sprava') return null;
     if (head === 'l' || head === 'tema' || hs === 'lekce') return 'lekce';
     if (head === 'kviz' || hs === 'chyby') return 'kviz';
-    if (hs === 'test' || head === 'testtema' || head === 'testmodul') return 'test';
+    if (hs === 'test' || head === 'testtema' || head === 'testmodul' || head === 'otest') return 'test';
     if (head === 'karticky') return 'karticky';
     if (hs === 'mapa') return 'mapa';
     return 'jine';
@@ -838,6 +841,7 @@
     else if (head === 'testmodul' && modules().map(String).includes(arg)) { nav = 'lekce'; viewCheckpointTest(main, 'm', +arg); }
     else if (hash === 'profil') { cleanup = viewProfile(main); }
     else if (hash === 'test') viewTestSetup(main);
+    else if (head === 'otest' && openTestByN(+arg)) { nav = 'test'; viewOpenTest(main, openTestByN(+arg)); }
     else if (hash === 'chyby') viewWrong(main);
     else if (hash === 'mapa') { cleanup = viewMap(main); }
     else if (hash === 'cisla') viewNumbers(main);
@@ -1282,7 +1286,8 @@
         segField('Rozsah', [['all', 'vše'], ...C.topics.map((t) => [t.id, short(t)]), ['mapa', 'Politická mapa']], scope, (v) => (scope = v)),
         h('div', null, h('button', { class: 'btn accent', onclick: () => start() }, 'Spustit test', icon('right')))),
       h('section', { class: 'card stack' }, h('h3', null, 'Testy témat a modulů'), h('p', { class: 'muted' }, `Tyhle testy se počítají do pokroku v kurzu (od ${PASS} %).`), checkpointList()),
-      last.length ? h('section', { class: 'card stack' }, h('h3', null, 'Poslední pokusy'), h('table', { class: 'num-table' }, h('tbody', null, last.map((t) => h('tr', null, h('td', null, new Date(t.ts).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })), h('td', null, `${t.ok}/${t.n}`), h('td', { class: 'v' }, t.score + ' %')))))) : null);
+      last.length ? h('section', { class: 'card stack' }, h('h3', null, 'Poslední pokusy'), h('table', { class: 'num-table' }, h('tbody', null, last.map((t) => h('tr', null, h('td', null, new Date(t.ts).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })), h('td', null, `${t.ok}/${t.n}`), h('td', { class: 'v' }, t.score + ' %')))))) : null,
+      openTestList());
     main.append(wrap);
     async function start() {
       try { await loadWorld(); registerMapQuestions(); } catch (e) { /* map questions optional */ }
@@ -1303,6 +1308,195 @@
       qs = shuffle([...shuffle(qs).slice(0, m), ...mapQs]);
       main.replaceChildren();
       runQuiz(main, { title: `${qs.length} otázek`, back: { href: 'test', label: 'Test nanečisto' }, questions: qs, mode: 'exam', minutes, onDone: () => [h('a', { class: 'btn primary', href: '#test' }, 'Nový test')] });
+    }
+  }
+  // >>> otMatch: tolerant grading of short open answers (typos, word endings, missing diacritics, word order)
+  // q.keys = items, each a list of acceptable variants; q.need = items needed for a full point (default all), half of them = half a point
+  // q.not = variants of the wrong option (choosing both options of an „A, nebo B?“ question gives 0); q.ordered = items must come in this order
+  // territories / continents (q.a = „X – Y; X – Y; …“) are graded pair by pair
+  const otNorm = (s) => String(s).replace(/‰/g, ' promile ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  function otLev(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    // edit distance where swapping two neighbouring letters (Japosnko) counts as one typo
+    let pp = null, prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i]; let low = i;
+      for (let j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);
+        if (cur[j] < low) low = cur[j];
+      }
+      if (low > max) return max + 1;
+      pp = prev; prev = cur;
+    }
+    return prev[b.length];
+  }
+  const otTol = (n) => (n <= 3 ? 0 : n <= 8 ? 1 : n <= 12 ? 2 : 3);
+  function otWord(v, u) {
+    if (v === u) return true;
+    // short words, numbers and a different first letter (emigrace × imigrace, import × export) must match exactly
+    if (v.length <= 3 || u.length <= 2 || /\d/.test(v) || /\d/.test(u) || v[0] !== u[0]) return false;
+    if (otLev(v, u, otTol(v.length)) <= otTol(v.length)) return true;
+    // same stem, other ending (Německo × Německem, přírůstek × přírůstku): the first letters, a little stricter, and only a short ending
+    const s = Math.max(4, v.length - 3);
+    if (u.length < s || Math.abs(u.length - v.length) > 3) return false;
+    const t = s <= 6 ? 0 : s <= 10 ? 1 : 2;
+    return otLev(v.slice(0, s), u.slice(0, s), t) <= t;
+  }
+  // position in the answer where the variant was found, -1 if not found
+  function otFind(v, ut) {
+    const vt = otNorm(v).split(' ').filter(Boolean);
+    if (!vt.length) return -1;
+    // abbreviations of single letters (S – I – A): exact sequence of letters, also written together (SIA)
+    if (vt.length > 1 && vt.every((w) => w.length <= 2)) {
+      const want = vt.join('');
+      for (let i = 0; i < ut.length; i++) { let run = ''; for (let j = i; j < ut.length && run.length < want.length && (j === i || ut[j].length <= 2); j++) { run += ut[j]; if (run === want) return i; } }
+      return -1;
+    }
+    const need = vt.filter((w) => w.length > 1 || /\d/.test(w));
+    // a phrase counts where its last word is (neviditelný export × neviditelný import differ only there)
+    let at = -1;
+    for (const w of need.length ? need : vt) { const k = ut.findIndex((u) => otWord(w, u)); if (k < 0) return -1; at = Math.max(at, k); }
+    return at;
+  }
+  const otItem = (item, ut) => item.reduce((best, v) => { const k = otFind(v, ut); return k >= 0 && (best < 0 || k < best) ? k : best; }, -1);
+  const otPoints = (found, need) => (found >= need ? 1 : need >= 2 && found >= need / 2 ? 0.5 : 0);
+  function otPairs(q, answer) {
+    const pairs = q.a.split(/;/).map((p) => p.split(/\s[–-]\s/)).filter((p) => p.length === 2).map(([x, y]) => [x.trim(), y.replace(/\(.*?\)/g, '').trim()]);
+    if (pairs.length < 2) return null;
+    const segs = String(answer).split(/[,;\n]+/).map((s) => otNorm(s).split(' ').filter(Boolean)).filter((s) => s.length);
+    let found = 0;
+    pairs.forEach(([x, y], i) => {
+      const item = (q.keys || []).find((it) => it.some((v) => otFind(v, otNorm(y).split(' ')) >= 0)) || [y];
+      // the i-th answer (written in the same order as the question), or any answer that names the territory itself
+      const ok = (segs[i] && otItem(item, segs[i]) >= 0) || segs.some((s) => otFind(x, s) >= 0 && otItem(item, s) >= 0);
+      if (ok) found++;
+    });
+    return otPoints(found, pairs.length);
+  }
+  function otScore(q, answer) {
+    if (!q.keys || !q.keys.length) return null;
+    const ut = otNorm(answer).split(' ').filter(Boolean);
+    if (!ut.length) return 0;
+    if (q.not && q.not.some((v) => otFind(v, ut) >= 0)) return 0;
+    if (q.kind === 'uzemi' || q.kind === 'svetadil') { const p = otPairs(q, answer); if (p != null) return p; }
+    const pos = q.keys.map((item) => otItem(item, ut));
+    let found = pos.filter((k) => k >= 0).length;
+    if (q.ordered && found === pos.length && pos.some((k, i) => i && k <= pos[i - 1])) found = 0;
+    return otPoints(found, Math.min(q.need || q.keys.length, q.keys.length));
+  }
+  // <<< otMatch
+
+  // ---------- cvičné testy podle SE_102 (otevřené otázky, opravuje se podle vzorové odpovědi) ----------
+  const openTestByN = (n) => (C.openTests || []).find((t) => t.n === n);
+  const otKey = (t) => `${LS_KEY}:otest:${Sync.uid || ''}:${t.id}`;
+  const otDraft = (t) => { try { return JSON.parse(localStorage.getItem(otKey(t))) || null; } catch (e) { return null; } };
+  const fmtPts = (p) => String(p).replace('.', ',');
+  function openTestList() {
+    const list = C.openTests || [];
+    if (!list.length) return null;
+    const total = list.reduce((s, t) => s + t.questions.length, 0);
+    return h('section', { class: 'card stack' }, h('h3', null, 'Testy podle SE_102 (T5)'),
+      h('p', { class: 'muted' }, `${list.length} ${plural(list.length, 'test', 'testy', 'testů')} ve stejné podobě jako písemka SE_102 test T5: stručné otevřené odpovědi a podobný mix témat. Dohromady ${total} otázek a žádná se neopakuje. Odpovědi napíšeš, po odevzdání je porovnáš se vzorovými a přidělíš si body.`),
+      h('div', { class: 'cp-list' }, list.map((t) => {
+        const r = (S.ot || {})[t.id], d = otDraft(t), started = d && !d.sub && Object.values(d.ans || {}).some((v) => String(v).trim());
+        return h('a', { class: 'cp-row', href: '#otest-' + t.n }, h('span', { class: 'mono' }, t.n), h('span', { class: 't' }, `Test ${t.n}`, h('span', { class: 'muted' }, ` · ${t.questions.length} otázek`)), h('b', { class: 'num' }, r ? r.best + ' %' : '–'),
+          started ? h('span', { class: 'pill' }, 'rozepsáno') : r ? (r.best >= 60 ? h('span', { class: 'pill ok' }, icon('check')) : h('span', { class: 'pill' }, 'znovu')) : h('span', { class: 'pill' }, 'spustit'));
+      })));
+  }
+  function viewOpenTest(main, T) {
+    const qs = T.questions;
+    const fresh = () => ({ ans: {}, gr: {}, sub: false, saved: false, base: 0 });
+    let D = Object.assign(fresh(), otDraft(T) || {});
+    const keep = () => { try { localStorage.setItem(otKey(T), JSON.stringify(D)); } catch (e) { /* ignore */ } };
+    const next = openTestByN(T.n + 1);
+    const qline = (q, i) => h('div', { class: 'ot-t' }, h('span', { class: 'mono' }, i + 1 + '.'), h('span', { html: mdInline(q.q) }));
+    const wrap = h('div', { class: 'wrap' });
+    main.append(wrap);
+    draw();
+    function draw() {
+      wrap.replaceChildren(
+        h('a', { class: 'back', href: '#test' }, icon('left'), 'Test nanečisto'),
+        h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'SE_102 · test nanečisto'), h('h2', null, `Test ${T.n} z ${C.openTests.length}`),
+          D.sub ? null : h('p', null, `${qs.length} otázek. Odpovídej stručně jako v písemce, stačí klíčová slova. Rozepsané odpovědi se průběžně ukládají v tomto zařízení.`)),
+        ...(D.sub ? review() : write()));
+    }
+    // numbered questions like on the T5 paper
+    function paper(render) {
+      return h('div', { class: 'card stack ot-paper' }, h('h3', { class: 'ot-head' }, 'Doplňte stručnou odpověď:'), qs.map(render));
+    }
+    function write() {
+      const sheet = paper((q, i) => {
+        const input = h('textarea', { class: 'ot-in', rows: 1, 'aria-label': `Odpověď na otázku ${i + 1}`, placeholder: 'Odpověď…', autocapitalize: 'off' });
+        input.value = D.ans[q.id] || '';
+        const fit = () => { input.style.height = 'auto'; input.style.height = input.scrollHeight + 3 + 'px'; };
+        input.addEventListener('input', () => { D.ans[q.id] = input.value; keep(); fit(); });
+        requestAnimationFrame(fit);
+        return h('div', { class: 'ot-q' }, qline(q, i), input);
+      });
+      const msg = h('div');
+      const submit = () => {
+        const empty = qs.filter((q) => !String(D.ans[q.id] || '').trim()).length;
+        if (!empty) return doSubmit();
+        msg.replaceChildren(h('div', { class: 'feedback bad' }, h('b', null, `Nemáš vyplněno ${empty} ${plural(empty, 'otázku', 'otázky', 'otázek')}.`),
+          h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => msg.replaceChildren() }, 'Pokračovat v testu'), h('button', { class: 'btn small accent', type: 'button', onclick: doSubmit }, 'Přesto odevzdat'))));
+      };
+      return [sheet, msg, h('div', { class: 'qactions' }, h('button', { class: 'btn accent', type: 'button', onclick: submit }, 'Odevzdat a opravit', icon('right')))];
+    }
+    function doSubmit() {
+      D.sub = true; D.saved = false; D.gr = {}; D.auto = {};
+      // graded automatically with tolerance for typos, endings and diacritics (otScore); the student can still change the points
+      qs.forEach((q) => {
+        const a = String(D.ans[q.id] || '').trim();
+        const g = !a ? 0 : otScore(q, a) ?? (norm(a) === norm(q.a) ? 1 : null);
+        if (g != null) { D.gr[q.id] = g; D.auto[q.id] = true; }
+      });
+      keep(); draw(); window.scrollTo(0, 0);
+    }
+    function review() {
+      const pts = () => qs.reduce((s, q) => s + (D.gr[q.id] || 0), 0);
+      const left = () => qs.filter((q) => D.gr[q.id] == null).length;
+      const hero = h('div', { class: 'card result-hero' });
+      const paintHero = () => {
+        const p = pts(), sc = pct(p / qs.length), l = left();
+        const grade = sc >= 90 ? '1 – Výborně' : sc >= 75 ? '2 – Velmi dobře' : sc >= 60 ? '3 – Dobře' : '4 – Nedostatečně';
+        hero.replaceChildren(ring(l ? 0 : p / qs.length, l ? '?' : sc + ' %', l ? 'transparent' : null),
+          h('div', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'eyebrow' }, 'Výsledek testu ' + T.n),
+            h('div', { class: 'grade' }, l ? `Oprav ještě ${l} ${plural(l, 'odpověď', 'odpovědi', 'odpovědí')}` : `${fmtPts(p)} z ${qs.length} bodů`),
+            l ? h('p', { class: 'muted' }, 'Porovnej svou odpověď se vzorovou a přiděl si celý bod, půl bodu, nebo nic.') : h('div', null, 'Podle stupnice předmětu: ', h('b', null, grade)),
+            h('p', { class: 'muted', style: 'font-size:var(--t-sm)' }, 'Opraveno automaticky: překlepy, chybějící diakritika, jiné koncovky ani pořadí slov nevadí. Když s hodnocením nesouhlasíš, změň body u otázky.'),
+            h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => { D = fresh(); keep(); draw(); window.scrollTo(0, 0); } }, 'Napsat znovu'),
+              next ? h('a', { class: 'btn primary', href: '#otest-' + next.n }, `Test ${next.n}`, icon('right')) : h('a', { class: 'btn primary', href: '#test' }, 'Všechny testy'))));
+      };
+      // once everything is graded the result is saved; regrading later rewrites the same attempt
+      const commit = () => {
+        if (left()) return;
+        const sc = pct(pts() / qs.length), prev = S.ot[T.id];
+        if (!D.saved) { D.base = prev ? prev.best || 0 : 0; markActivity(); }
+        S.ot[T.id] = { t: Date.now(), n: qs.length, last: sc, best: Math.max(D.base, sc), tries: (prev ? prev.tries || 0 : 0) + (D.saved ? 0 : 1) };
+        D.saved = true; keep(); save();
+      };
+      const sheet = paper((q, i) => {
+        const mine = String(D.ans[q.id] || '').trim();
+        const VALS = [[1, 'Správně'], [0.5, 'Napůl'], [0, 'Špatně']];
+        const card = h('div', { class: 'ot-q' });
+        const btns = VALS.map(([v, l]) => h('button', { type: 'button', onclick: () => { D.gr[q.id] = v; if (D.auto) D.auto[q.id] = false; keep(); paint(); paintHero(); commit(); } }, l));
+        const how = h('span', { class: 'muted ot-how' });
+        const paint = () => {
+          btns.forEach((b, k) => b.setAttribute('aria-pressed', String(D.gr[q.id] === VALS[k][0])));
+          card.dataset.g = D.gr[q.id] == null ? '' : String(D.gr[q.id]);
+          how.textContent = D.gr[q.id] == null ? 'Ohodnoť:' : D.auto && D.auto[q.id] ? 'Opraveno automaticky, můžeš změnit:' : 'Upraveno ručně:';
+        };
+        card.append(qline(q, i),
+          h('div', { class: 'ot-ans' }, h('span', { class: 'eyebrow' }, 'Tvoje odpověď'), mine ? h('div', { class: 'ot-mine' }, mine) : h('div', { class: 'muted' }, 'nevyplněno')),
+          h('div', { class: 'ot-ans ot-model' }, h('span', { class: 'eyebrow' }, 'Vzorová odpověď'), h('b', { html: mdInline(q.a) }), q.note ? h('div', { class: 'muted', html: mdInline(q.note) }) : null),
+          how, h('div', { class: 'seg ot-grade', role: 'group', 'aria-label': `Body za otázku ${i + 1}` }, btns));
+        paint();
+        return card;
+      });
+      paintHero();
+      if (!D.saved) commit();
+      return [hero, sheet];
     }
   }
   function segField(label, options, cur, onSel) {

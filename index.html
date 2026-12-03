@@ -437,6 +437,28 @@ a.tile:active { transform: scale(.97); }
 .cloze-in { width: 100%; min-height: 54px; padding: 10px 16px; border-radius: var(--r-md); border: 1.5px solid var(--line); background: var(--surface); font-size: var(--t-lg); }
 .cloze-in.is-ok { border-color: var(--ok); background: var(--ok-bg); }
 .cloze-in.is-bad { border-color: var(--bad); background: var(--bad-bg); }
+/* cvičné testy SE_102 */
+.ot-paper { gap: 6px; }
+.ot-head { font-size: var(--t-md); margin: 14px 0 2px; }
+.ot-head:first-child { margin-top: 0; }
+.ot-q { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 14px; border-top: 1px solid var(--line); }
+.ot-head + .ot-q { border-top: 0; }
+.ot-t { display: grid; grid-template-columns: 2.4ch 1fr; gap: 8px; line-height: 1.45; }
+.ot-t .mono { color: var(--accent); font-weight: 650; }
+.ot-q > :not(.ot-t) { margin-left: calc(2.4ch + 8px); }
+.ot-in { width: calc(100% - 2.4ch - 8px); min-height: 46px; padding: 10px 14px; border-radius: var(--r-md); border: 1.5px solid var(--line); background: var(--surface); resize: none; overflow: hidden; line-height: 1.4; }
+.ot-in:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.ot-ans { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--surface-2); }
+.ot-ans .eyebrow { font-size: 10px; }
+.ot-mine { white-space: pre-wrap; }
+.ot-model { background: var(--accent-soft); }
+.ot-grade button { min-height: 38px; padding: 6px 14px; font-size: var(--t-xs); }
+.ot-q[data-g="1"] .ot-grade button[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+.ot-q[data-g="0.5"] .ot-grade button[aria-pressed="true"] { background: var(--warn); border-color: var(--warn); color: #fff; }
+.ot-q[data-g="0"] .ot-grade button[aria-pressed="true"] { background: var(--bad); border-color: var(--bad); color: #fff; }
+.ot-q[data-g="1"] .ot-mine { color: var(--ok); }
+.ot-q[data-g="0"] .ot-mine { color: var(--bad); }
+@media (max-width: 600px) { .ot-q > :not(.ot-t) { margin-left: 0; } .ot-in { width: 100%; } }
 .feedback { border-radius: var(--r-md); padding: 14px 18px; display: flex; flex-direction: column; gap: 4px; animation: rise .22s var(--ease-out); }
 .feedback.ok { background: var(--ok-bg); }
 .feedback.bad { background: var(--bad-bg); }
@@ -861,7 +883,7 @@ a.tile:active { transform: scale(.97); }
 <script src="firebase-config.js?v=1f4cdc92fd"></script>
 <script src="vendor/cloud.js?v=c3075cd231"></script>
 <script src="assets/odmeny.js?v=1814fa5e94"></script>
-<script src="app.js?v=e48a3404ff"></script>
+<script src="app.js?v=3a72b1ff39"></script>
 
 </body>
 </html>
