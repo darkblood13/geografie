@@ -961,8 +961,68 @@
       case 'steps': return h('div', { class: 'blk-steps' }, b.title ? h('h4', null, b.title) : null, h('ol', null, (b.items || []).map((i) => h('li', null, h('div', null, i.label ? h('b', null, i.label) : null, h('span', { html: mdInline(i.md || i.text || '') }))))));
       case 'compare': return h('div', { class: 'blk-compare' }, [b.left, b.right].filter(Boolean).map((s) => h('div', null, h('h4', null, s.title), h('ul', null, (s.items || []).map((i) => h('li', { html: mdInline(i) }))))));
       case 'tip': return h('div', { class: 'blk-tip' }, icon('bulb'), h('div', { html: mdInline(b.md || b.text || '') }));
+      case 'map': return lessonMap(b);
+      case 'bars': { const max = Math.max(1, ...(b.items || []).map((i) => i[1]));
+        return h('div', { class: 'blk-bars' }, b.title ? h('h4', null, b.title) : null,
+          h('div', { class: 'bars' }, (b.items || []).map(([l, v, c]) => [h('span', { html: mdInline(l) }), h('div', { class: 'bt' }, h('i', { style: `width:${(v / max) * 100}%` + (OWN_COL[c] ? `;background:${OWN_COL[c]}` : '') })), h('b', { class: 'num' }, v + (b.unit ? ' ' + b.unit : ''))])),
+          b.note ? h('p', { class: 'muted s', html: mdInline(b.note) }) : null); }
+      case 'tiles': return h('div', { class: 'blk-tiles' }, b.title ? h('h4', null, b.title) : null,
+        h('div', { class: 'tiles-g' }, (b.items || []).map((it) => { const t = h('button', { type: 'button', class: 'tl' + (b.reveal ? ' closed' : ''), style: OWN_COL[it.c] ? `--tc:${OWN_COL[it.c]}` : null, onclick: () => b.reveal && t.classList.toggle('closed') }, it.tag ? h('span', { class: 'tl-tag' }, it.tag) : null, h('b', null, it.big), h('span', { class: 'tl-s' }, it.small)); return t; })),
+        b.reveal ? h('p', { class: 'muted s' }, 'Nejdřív si odpověď řekni, pak klepni na kartičku.') : null);
       default: return b.md ? h('div', { class: 'blk-text', html: md(b.md) }) : null;
     }
+  }
+  // colour of each mother state, shared by lesson maps, bars and tiles so a state keeps one colour everywhere
+  const OWN_COL = { GB: '#2f6db5', FR: '#d1493f', US: '#7b4fb5', NL: '#e2791a', DK: '#c2367a', NO: '#16958a', ES: '#b8860b', PT: '#3d8b3d', AU: '#9a6233', NZ: '#56606e', FI: '#3f9bd6', CN: '#b4232b', IL: '#6b7a8f' };
+  // lesson map: a still map of one area with the dependent territories in it, numbered and coloured by mother state;
+  // names can be hidden for self-testing. { type: 'map', title, focus: [west, south, east, north], only: [mother isos], caption }
+  function lessonMap(b) {
+    const box = h('div', { class: 'lm-box' }, h('div', { class: 'loading', style: 'min-height:140px' }, 'Načítám mapu…'));
+    const owners = h('div', { class: 'lm-owners' });
+    const legend = h('ol', { class: 'lm-legend' });
+    const toggle = h('button', { class: 'btn ghost', type: 'button' }, 'Zakrýt názvy a zkoušet');
+    const el = h('figure', { class: 'blk-map' }, b.title ? h('h4', null, b.title) : null, box, h('div', { class: 'lm-bar' }, owners, toggle), legend, b.caption ? h('figcaption', { class: 'muted s', html: mdInline(b.caption) }) : null);
+    toggle.addEventListener('click', () => { const hid = el.classList.toggle('hid'); $$('.lm-n.shown', el).forEach((x) => x.classList.remove('shown')); toggle.textContent = hid ? 'Ukázat názvy' : 'Zakrýt názvy a zkoušet'; });
+    if (!window.d3 || !window.topojson) { box.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, 'Mapu se nepodařilo načíst.')); return el; }
+    loadWorld().then((world) => {
+      const d3 = window.d3;
+      let [w, s, e, n] = b.focus || [-180, -60, 180, 85];
+      if (e < w) e += 360;
+      const mid = (w + e) / 2, W = Math.max(300, Math.min(760, Math.round(box.clientWidth) || 640)); // real pixels, so markers stay readable on phones
+      const corners = { type: 'MultiPoint', coordinates: [[w, s], [e, s], [w, n], [e, n], [mid, s], [mid, n], [w, (s + n) / 2], [e, (s + n) / 2]] };
+      const proj = d3.geoNaturalEarth1().rotate([-mid, 0]).fitWidth(W - 24, corners);
+      proj.translate([proj.translate()[0] + 12, proj.translate()[1] + 12]);
+      const path = d3.geoPath(proj), H = Math.round(path.bounds(corners)[1][1] + 12);
+      const inside = (t) => { const lon = t.lon < w ? t.lon + 360 : t.lon; return lon >= w && lon <= e && t.lat >= s && t.lat <= n; };
+      const its = DEP.filter((t) => inside(t) && (!b.only || b.only.includes(t.o)));
+      const own = new Set(its.map((t) => t.o)), terIso = Object.fromEntries(its.filter((t) => t.iso).map((t) => [t.iso, t.o]));
+      // markers closer than ~2 marker widths share one number
+      const groups = [];
+      its.map((t) => ({ t, p: proj([t.lon, t.lat]) })).sort((a, z) => a.p[0] - z.p[0]).forEach((m) => {
+        const g0 = groups.find((g) => Math.hypot(g.p[0] - m.p[0], g.p[1] - m.p[1]) < 22);
+        if (g0) g0.items.push(m.t); else groups.push({ p: m.p, items: [m.t] });
+      });
+      groups.sort((a, z) => (Math.floor(a.p[1] / 70) - Math.floor(z.p[1] / 70)) || a.p[0] - z.p[0]); // reading order: bands top to bottom, then left to right
+      box.replaceChildren();
+      const svg = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', b.title || 'Mapa');
+      svg.append('path').attr('class', 'graticule').attr('d', path(d3.geoGraticule10()));
+      svg.append('g').selectAll('path').data(world.features).join('path').attr('d', path)
+        .attr('class', (f) => 'lm-c' + (terIso[f.iso] ? ' ter' : own.has(f.iso) ? ' own' : ''))
+        .style('fill', (f) => OWN_COL[terIso[f.iso] || (own.has(f.iso) ? f.iso : '')] || null);
+      const lis = [];
+      const flash = (k) => { lis.forEach((li, i) => li.classList.toggle('on', i === k)); pins.classed('on', (_, i) => i === k); $$('.lm-n', lis[k]).forEach((x) => x.classList.add('shown')); };
+      const pins = svg.append('g').selectAll('g').data(groups).join('g').attr('class', 'lm-pin').attr('transform', (g) => `translate(${g.p[0]},${g.p[1]})`).on('click', (ev, g) => flash(groups.indexOf(g)));
+      const colOf = (g) => (new Set(g.items.map((t) => t.o)).size === 1 ? OWN_COL[g.items[0].o] : '#4b5563');
+      pins.append('circle').attr('r', 11).style('fill', colOf);
+      pins.append('text').text((g, i) => i + 1);
+      groups.forEach((g, k) => {
+        const li = h('li', { onclick: () => flash(k) }, h('span', { class: 'lm-k', style: `background:${colOf(g)}` }, k + 1),
+          h('div', null, g.items.map((t) => h('div', null, h('span', { class: 'lm-n' }, t.n), ' ', h('span', { class: 'lm-o' }, DEP_OWN.find((o) => o[0] === t.o)[2])))));
+        lis.push(li); legend.append(li);
+      });
+      owners.replaceChildren(...[...own].map((o) => h('span', null, h('i', { class: 'sw', style: `background:${OWN_COL[o]}` }), DEP_OWN.find((x) => x[0] === o)[2])));
+    }).catch(() => box.replaceChildren(h('p', { class: 'muted', style: 'padding:16px' }, 'Mapu se nepodařilo načíst.')));
+    return el;
   }
   function viewLesson(main, l) {
     const t = topicById(l._topic);
@@ -1678,7 +1738,7 @@
     ['Pitcairnovy ostrovy', 'GB', -25.07, -130.1, 'PN'], ['Svatá Helena, Ascension a Tristan da Cunha', 'GB', -15.97, -5.7, 'SH'], ['Turks a Caicos', 'GB', 21.7, -71.8, 'TC'],
     ['Francouzská Guyana', 'FR', 4, -53], ['Francouzská Polynésie', 'FR', -17.6, -149.4, 'PF'], ['Guadeloupe', 'FR', 16.25, -61.55], ['Martinik', 'FR', 14.64, -61.02], ['Mayotte', 'FR', -12.8, 45.15],
     ['Nová Kaledonie', 'FR', -21.3, 165.5, 'NC'], ['Réunion', 'FR', -21.1, 55.5], ['Svatý Bartoloměj', 'FR', 17.9, -62.83, 'BL'], ['Svatý Martin (francouzská část)', 'FR', 18.07, -63.06, 'MF', SVMARTIN],
-    ['Saint-Pierre a Miquelon', 'FR', 46.9, -56.3, 'PM'], ['Wallis a Futuna', 'FR', -13.3, -176.2, 'WF'], ['Bassas da India, Glorieuses, Europa', 'FR', -17.5, 42, null, 'Malé ostrůvky v Indickém oceánu u Madagaskaru.'], ['Antarktida (francouzská část)', 'FR', -67, 140],
+    ['Saint-Pierre a Miquelon', 'FR', 46.9, -56.3, 'PM'], ['Wallis a Futuna', 'FR', -13.3, -176.2, 'WF'], ['Bassas da India', 'FR', -21.5, 39.7], ['Glorieuses', 'FR', -11.55, 47.3], ['Europa', 'FR', -22.35, 40.36], ['Antarktida (francouzská část)', 'FR', -67, 140],
     ['Americká Samoa', 'US', -14.3, -170.7, 'AS'], ['Americké Panenské ostrovy', 'US', 18.34, -64.9, 'VI'], ['Guam', 'US', 13.44, 144.79, 'GU'], ['Portoriko', 'US', 18.22, -66.5, 'PR'], ['Severní Mariany', 'US', 15.2, 145.75, 'MP'], ['Bakerův ostrov', 'US', 0.19, -176.48],
     ['Špicberky', 'NO', 78.2, 16], ['Bouvetův ostrov', 'NO', -54.42, 3.36], ['Jan Mayen', 'NO', 71, -8.4],
     ['Grónsko', 'DK', 72, -40, 'GL'], ['Faerské ostrovy', 'DK', 62, -6.8, 'FO'],

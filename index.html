@@ -359,6 +359,37 @@ a.tile:active { transform: scale(.97); }
 .blk-compare ul { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; font-size: var(--t-sm); }
 .blk-tip { display: flex; gap: 12px; background: var(--surface-2); border-radius: var(--r-md); padding: 14px 16px; font-size: var(--t-sm); }
 .blk-tip svg { width: 20px; height: 20px; flex: none; color: var(--accent); margin-top: 2px; }
+.blk-map { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.blk-map h4, .blk-bars h4, .blk-tiles h4 { margin: 0 0 4px; font-family: var(--f-display); font-size: var(--t-md); font-weight: 700; }
+.lm-box { background: var(--sea); border-radius: var(--r-md); overflow: hidden; border: 1px solid var(--line); }
+.lm-box svg { display: block; width: 100%; height: auto; }
+.lm-box .graticule { fill: none; stroke: color-mix(in srgb, var(--ink-2) 16%, transparent); stroke-width: .5; }
+.lm-box .lm-c { fill: var(--land); stroke: var(--land-line); stroke-width: .5; }
+.lm-box .lm-c.own { fill-opacity: .45; }
+.lm-pin { cursor: pointer; }
+.lm-pin circle { stroke: var(--surface); stroke-width: 2; }
+.lm-pin.on circle { stroke: var(--ink); stroke-width: 3; }
+.lm-pin text { fill: #fff; font-size: 11px; font-weight: 800; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.lm-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lm-owners { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--t-xs); font-weight: 650; }
+.lm-owners span { display: inline-flex; align-items: center; gap: 6px; }
+.lm-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 4px 12px; font-size: var(--t-sm); }
+.lm-legend li { display: flex; gap: 8px; align-items: flex-start; padding: 4px 6px; border-radius: 10px; cursor: pointer; transition: background-color .3s ease; }
+.lm-legend li.on { background: var(--accent-soft); }
+.lm-k { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 800; }
+.lm-n { font-weight: 650; border-radius: 6px; transition: color .2s ease, background-color .2s ease; }
+.lm-o { color: var(--ink-2); font-size: var(--t-xs); }
+.blk-map.hid .lm-n:not(.shown) { color: transparent; background: var(--surface-2); user-select: none; }
+.blk-bars .bars { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px 12px; align-items: center; font-size: var(--t-sm); }
+.blk-bars .bt { height: 14px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+.blk-bars .bt i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.blk-tiles .tiles-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.tl { --tc: var(--accent); text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: var(--r-md); border: 1px solid var(--line); border-top: 5px solid var(--tc); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; transition: transform .1s ease-out; }
+.tl:active { transform: scale(.97); }
+.tl b { font-family: var(--f-display); font-size: var(--t-md); }
+.tl-s { font-size: var(--t-sm); font-weight: 700; color: var(--tc); border-radius: 6px; transition: color .2s ease, background-color .2s ease; }
+.tl.closed .tl-s { color: transparent; background: var(--surface-2); }
+.tl-tag { font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); }
 .lesson-foot { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 18px; }
 
 /* Quiz */
@@ -830,7 +861,7 @@ a.tile:active { transform: scale(.97); }
 <script src="firebase-config.js?v=1f4cdc92fd"></script>
 <script src="vendor/cloud.js?v=c3075cd231"></script>
 <script src="assets/odmeny.js?v=1814fa5e94"></script>
-<script src="app.js?v=a62db69c8e"></script>
+<script src="app.js?v=e48a3404ff"></script>
 
 </body>
 </html>
