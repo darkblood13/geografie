@@ -696,24 +696,27 @@
   const testBtn = (kind, id, label, cls) => h('a', { class: 'btn small' + (cls ? ' ' + cls : ''), href: '#' + (kind === 't' ? 'testtema-' : 'testmodul-') + id }, label);
 
   // ---------- my profile: progress, activity, badges, collection ----------
-  // long collections show one row first; the rest opens with "Zobrazit více" (remembered until the page is reloaded)
-  const moreOpen = {};
-  function oneRow(key, grid) {
+  // long collections show one row first; "Zobrazit vše" opens the rest (always starts collapsed again)
+  // on a phone the collapsed row scrolls sideways, with the next item peeking in
+  function oneRow(grid) {
+    let open = false, w = 0;
     const btn = h('button', { type: 'button', class: 'btn small ghost more-btn', hidden: true });
     const fit = () => {
       const items = [...grid.children];
       items.forEach((x) => x.classList.remove('more-hidden'));
+      grid.classList.remove('more-row');
       if (!items.length || !grid.clientWidth) return;
       const top = items[0].offsetTop, extra = items.filter((x) => x.offsetTop > top + 2);
       btn.hidden = !extra.length;
       if (!extra.length) return;
-      if (!moreOpen[key]) extra.forEach((x) => x.classList.add('more-hidden'));
-      btn.textContent = moreOpen[key] ? 'Zobrazit méně' : `Zobrazit více (${extra.length})`;
+      btn.textContent = open ? 'Zobrazit méně' : `Zobrazit vše (${items.length})`;
+      if (open) return;
+      if (grid.clientWidth < 600) { grid.classList.add('more-row'); grid.scrollLeft = 0; } else extra.forEach((x) => x.classList.add('more-hidden'));
     };
-    btn.addEventListener('click', () => { moreOpen[key] = !moreOpen[key]; fit(); });
-    let w = 0;
+    btn.addEventListener('click', () => { open = !open; fit(); if (!open) grid.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
     if (window.ResizeObserver) new ResizeObserver(() => { const nw = grid.clientWidth; if (nw && Math.abs(nw - w) > 4) { w = nw; fit(); } }).observe(grid);
-    else requestAnimationFrame(fit);
+    // also once right after the view is on the page (a tab in the background gets no resize callback until shown)
+    setTimeout(() => { if (!w && grid.isConnected && grid.clientWidth) { w = grid.clientWidth; fit(); } }, 60);
     return [grid, btn];
   }
   function viewProfile(main) {
@@ -779,8 +782,8 @@
           h('div', { class: 'card kpi' }, h('span', { class: 'eyebrow' }, 'Test nanečisto'), h('b', { class: 'num' }, S.tests.length ? x.bestExam + ' %' : '–'), h('span', { class: 'muted' }, S.tests.length ? `nejlépe · ${S.tests.length}× zkoušeno` : 'zatím nezkoušeno'))),
         h('div', { class: 'card stack' }, h('h3', null, 'Čas v kurzu za 14 dní (minuty)'), timeBox),
         recent.length ? h('div', { class: 'card stack' }, h('h3', null, 'Poslední ověření a testy'), h('table', { class: 'num-table' }, h('tbody', null, recent.map((e) => h('tr', null, h('td', null, nameOf(e)), h('td', { class: 'muted', style: 'white-space:nowrap' }, new Date(e.ts).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' })), h('td', { class: 'v' }, scoreOf(e) + ' %')))))) : null),
-      h('section', { class: 'stack' }, h('h2', null, 'Odznaky'), h('p', { class: 'muted' }, 'Za každý odznak dostaneš novou profilovku nebo pozadí.'), ...oneRow('badges', h('div', { class: 'badge-grid' }, B.map(badgeCard)))),
-      h('section', { class: 'stack', id: 'sbirka' }, h('h2', null, 'Profilovka'), ...oneRow('av', avGrid), h('h2', null, 'Pozadí'), ...oneRow('bg', bgGrid)));
+      h('section', { class: 'stack' }, h('h2', null, 'Odznaky'), h('p', { class: 'muted' }, 'Za každý odznak dostaneš novou profilovku nebo pozadí.'), ...oneRow(h('div', { class: 'badge-grid' }, B.map(badgeCard)))),
+      h('section', { class: 'stack', id: 'sbirka' }, h('h2', null, 'Profilovka'), ...oneRow(avGrid), h('h2', null, 'Pozadí'), ...oneRow(bgGrid)));
     main.append(wrap);
     const ro = new ResizeObserver(() => { const w = timeBox.clientWidth; if (chart && w && Math.abs(w - lastW) > 4) { lastW = w; chart._draw(); } });
     ro.observe(timeBox);

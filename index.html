@@ -764,6 +764,13 @@ a.tile:active { transform: scale(.97); }
 /* long collections (badges, profile pictures, backgrounds): one row, the rest behind "Zobrazit více" */
 .more-hidden { display: none !important; }
 .more-btn { align-self: flex-start; }
+.more-row { display: flex !important; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; }
+.more-row::-webkit-scrollbar { display: none; }
+.more-row > * { flex: 0 0 auto; scroll-snap-align: start; }
+.badge-grid.more-row, .pick-grid.more-row { margin-inline: -18px; padding-inline: 18px; scroll-padding-inline: 18px; }
+.badge-grid.more-row > * { width: 42%; }
+.pick-grid.more-row > * { width: 28%; }
+.wall-grid.more-row > * { width: 42%; }
 @media (max-width: 479px) { .topbar { gap: 6px; } .topbar .brand { min-width: 0; } .topbar .brand b { font-size: .84rem; line-height: 1.12; } .top-streak { padding: 4px 8px 4px 4px; font-size: .88rem; } .top-streak svg { width: 20px; height: 20px; } .top-theme, .top-profile { width: 36px !important; height: 36px !important; } .top-theme { margin-left: 4px; } .top-streak ~ .top-profile { margin-left: 4px; } }
 .side-streak { padding: 10px 12px; border-radius: 16px; background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--line); gap: 10px; }
 .side-streak > b { font-size: 1.25rem; }
@@ -970,7 +977,7 @@ a.tile:active { transform: scale(.97); }
 <script src="firebase-config.js?v=1f4cdc92fd"></script>
 <script src="vendor/cloud.js?v=c3075cd231"></script>
 <script src="assets/odmeny.js?v=1814fa5e94"></script>
-<script src="app.js?v=5fce8d7a0c"></script>
+<script src="app.js?v=98afa4d6b5"></script>
 
 </body>
 </html>
