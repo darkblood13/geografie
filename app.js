@@ -80,7 +80,7 @@
     }
   }
   const topicById = (id) => (id === 'mapa' ? MAPTOPIC : C.topics.find((t) => t.id === id));
-  const SHORT = { 'm1-teorie': 'Teorie rozmístění', 'm1-mapa': 'Mapa světa a skupiny zemí', 'm2-obyvatelstvo': 'Obyvatelstvo', 'm2-migrace': 'Migrace a sídla', 'm3-suroviny': 'Suroviny a energetika' };
+  const SHORT = { 'm1-teorie': 'Teorie rozmístění', 'm1-mapa': 'Mapa světa a skupiny zemí', 'm2-obyvatelstvo': 'Obyvatelstvo', 'm2-migrace': 'Migrace a sídla', 'm3-suroviny': 'Suroviny a energetika', 'm3-prumysl': 'Průmysl', 'm4-zemedelstvi': 'Zemědělství', 'm4-doprava': 'Služby, obchod a doprava', 'm4-cestovni-ruch': 'Cestovní ruch' };
   const short = (t) => SHORT[t.id] || t.title;
 
   // ---------- state & sync ----------
@@ -318,7 +318,7 @@
     if (hs === 'sprava') return null;
     if (head === 'l' || head === 'tema' || hs === 'lekce') return 'lekce';
     if (head === 'kviz' || hs === 'chyby') return 'kviz';
-    if (hs === 'test' || head === 'testtema' || head === 'testmodul' || head === 'otest') return 'test';
+    if (hs === 'test' || head === 'testtema' || head === 'testmodul' || head === 'otest' || head === 'ztest') return 'test';
     if (head === 'karticky') return 'karticky';
     if (hs === 'mapa') return 'mapa';
     return 'jine';
@@ -449,10 +449,10 @@
   }
 
   // ---------- rewards: badges unlock profile pictures and backgrounds ----------
-  const AV_NAME = { kocka: 'Kočička', zajic: 'Zajíček', medvidek: 'Medvídek', kuratko: 'Kuřátko', jezek: 'Ježek', panda: 'Panda', koala: 'Koala', sova: 'Sova', liska: 'Liška', vlastovka: 'Vlaštovka', tucnak: 'Tučňák', zirafa: 'Žirafa', zelva: 'Želvička', krystal: 'Krystal', glob: 'Zeměkoule', balon: 'Balón', dracek: 'Dráček', jednorozec: 'Jednorožec', motyl: 'Motýlek', delfin: 'Delfín', mesic: 'Měsíček' };
+  const AV_NAME = { kocka: 'Kočička', zajic: 'Zajíček', medvidek: 'Medvídek', kuratko: 'Kuřátko', jezek: 'Ježek', panda: 'Panda', koala: 'Koala', sova: 'Sova', liska: 'Liška', vlastovka: 'Vlaštovka', tucnak: 'Tučňák', zirafa: 'Žirafa', zelva: 'Želvička', krystal: 'Krystal', glob: 'Zeměkoule', balon: 'Balón', dracek: 'Dráček', jednorozec: 'Jednorožec', motyl: 'Motýlek', delfin: 'Delfín', mesic: 'Měsíček', autik: 'Autíčko', klasek: 'Klásek', letadlo: 'Letadýlko', kufr: 'Kufřík', lodka: 'Lodička' };
   const AV_FREE = ['kocka', 'zajic', 'medvidek', 'kuratko'];
-  const TOPIC_AV = { 'm1-teorie': 'zelva', 'm1-mapa': 'tucnak', 'm2-obyvatelstvo': 'zirafa', 'm2-migrace': 'vlastovka', 'm3-suroviny': 'krystal' };
-  const MOD_AV = { 1: 'glob', 2: 'balon', 3: 'dracek' };
+  const TOPIC_AV = { 'm1-teorie': 'zelva', 'm1-mapa': 'tucnak', 'm2-obyvatelstvo': 'zirafa', 'm2-migrace': 'vlastovka', 'm3-suroviny': 'krystal', 'm3-prumysl': 'autik', 'm4-zemedelstvi': 'klasek', 'm4-doprava': 'letadlo', 'm4-cestovni-ruch': 'kufr' };
+  const MOD_AV = { 1: 'glob', 2: 'balon', 3: 'dracek', 4: 'lodka' };
   // backgrounds are whole generated pictures (assets/bg/<id>.webp, thumbnail <id>-mini.webp); l/d = page tint in light/dark,
   // n = night colour: in dark mode the picture is multiplied with it (an evening version of the same picture)
   // h, c = hue and colourfulness of the whole colour theme that comes with the picture (accent, panels, text, lines)
@@ -867,6 +867,7 @@
     else if (hash === 'profil') { cleanup = viewProfile(main); }
     else if (hash === 'test') viewTestSetup(main);
     else if (head === 'otest' && openTestByN(+arg)) { nav = 'test'; viewOpenTest(main, openTestByN(+arg)); }
+    else if (head === 'ztest' && finalTestByN(+arg)) { nav = 'test'; viewOpenTest(main, finalTestByN(+arg), OT_SETS.zt); }
     else if (hash === 'chyby') viewWrong(main);
     else if (hash === 'mapa') { cleanup = viewMap(main); }
     else if (hash === 'cisla') viewNumbers(main);
@@ -955,7 +956,7 @@
   // ---------- views: lessons ----------
   function viewLessons(main) {
     main.append(h('div', { class: 'wrap lessons-wrap' },
-      h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Obsah kurzu'), h('h1', null, 'Lekce'), h('p', null, 'Látka k průběžnému testu: moduly 1 a 2 celé a z modulu 3 těžba surovin a energetika. Každou lekci zakončuje krátké ověření, každé téma test tématu a každý modul test modulu.')),
+      h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'Obsah kurzu'), h('h1', null, 'Lekce'), h('p', null, 'Látka k závěrečnému testu: všech 13 přednášek ve čtyřech modulech. Každou lekci zakončuje krátké ověření, každé téma test tématu a každý modul test modulu.')),
       modules().map((m) => [topicsOf(m).map((t) => topicBlock(t)), moduleTestCard(m)])));
   }
   function topicBlock(t, open) {
@@ -991,9 +992,10 @@
       case 'compare': return h('div', { class: 'blk-compare' }, [b.left, b.right].filter(Boolean).map((s) => h('div', null, h('h4', null, s.title), h('ul', null, (s.items || []).map((i) => h('li', { html: mdInline(i) }))))));
       case 'tip': return h('div', { class: 'blk-tip' }, icon('bulb'), h('div', { html: mdInline(b.md || b.text || '') }));
       case 'map': return lessonMap(b);
+      case 'graf': case 'kalkulacka': case 'matice': case 'retez': case 'schema': case 'kvadrant': case 'pyramida': case 'cyklus': case 'osa': return window.KurzGrafy ? window.KurzGrafy[b.type](b, h, md) : null;
       case 'bars': { const max = Math.max(1, ...(b.items || []).map((i) => i[1]));
         return h('div', { class: 'blk-bars' }, b.title ? h('h4', null, b.title) : null,
-          h('div', { class: 'bars' }, (b.items || []).map(([l, v, c]) => [h('span', { html: mdInline(l) }), h('div', { class: 'bt' }, h('i', { style: `width:${(v / max) * 100}%` + (OWN_COL[c] ? `;background:${OWN_COL[c]}` : '') })), h('b', { class: 'num' }, v + (b.unit ? ' ' + b.unit : ''))])),
+          h('div', { class: 'bars' }, (b.items || []).map(([l, v, c]) => [h('span', { html: mdInline(l) }), h('div', { class: 'bt' }, h('i', { style: `width:${(v / max) * 100}%` + (OWN_COL[c] ? `;background:${OWN_COL[c]}` : '') })), h('b', { class: 'num' }, String(v).replace('.', ',') + (b.unit ? ' ' + b.unit : ''))])),
           b.note ? h('p', { class: 'muted s', html: mdInline(b.note) }) : null); }
       case 'tiles': return h('div', { class: 'blk-tiles' }, b.title ? h('h4', null, b.title) : null,
         h('div', { class: 'tiles-g' }, (b.items || []).map((it) => { const t = h('button', { type: 'button', class: 'tl' + (b.reveal ? ' closed' : ''), style: OWN_COL[it.c] ? `--tc:${OWN_COL[it.c]}` : null, onclick: () => b.reveal && t.classList.toggle('closed') }, it.tag ? h('span', { class: 'tl-tag' }, it.tag) : null, h('b', null, it.big), h('span', { class: 'tl-s' }, it.small)); return t; })),
@@ -1332,6 +1334,7 @@
         h('div', null, h('button', { class: 'btn accent', onclick: () => start() }, 'Spustit test', icon('right')))),
       h('section', { class: 'card stack' }, h('h3', null, 'Testy témat a modulů'), h('p', { class: 'muted' }, `Tyhle testy se počítají do pokroku v kurzu (od ${PASS} %).`), checkpointList()),
       last.length ? h('section', { class: 'card stack' }, h('h3', null, 'Poslední pokusy'), h('table', { class: 'num-table' }, h('tbody', null, last.map((t) => h('tr', null, h('td', null, new Date(t.ts).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })), h('td', null, `${t.ok}/${t.n}`), h('td', { class: 'v' }, t.score + ' %')))))) : null,
+      openTestList(OT_SETS.zt),
       openTestList());
     main.append(wrap);
     async function start() {
@@ -1433,28 +1436,38 @@
   // <<< otMatch
 
   // ---------- cvičné testy podle SE_102 (otevřené otázky, opravuje se podle vzorové odpovědi) ----------
+  const OT_SETS = {
+    se: { list: () => C.openTests || [], href: '#otest-', eyebrow: 'SE_102 · test nanečisto', name: 'Test' },
+    zt: { list: () => C.finalTests || [], href: '#ztest-', eyebrow: 'Závěrečný test nanečisto', name: 'Závěrečný test' },
+  };
   const openTestByN = (n) => (C.openTests || []).find((t) => t.n === n);
+  const finalTestByN = (n) => (C.finalTests || []).find((t) => t.n === n);
   const otKey = (t) => `${LS_KEY}:otest:${Sync.uid || ''}:${t.id}`;
   const otDraft = (t) => { try { return JSON.parse(localStorage.getItem(otKey(t))) || null; } catch (e) { return null; } };
   const fmtPts = (p) => String(p).replace('.', ',');
-  function openTestList() {
-    const list = C.openTests || [];
+  function openTestList(Z = OT_SETS.se) {
+    const list = Z.list();
     if (!list.length) return null;
     const total = list.reduce((s, t) => s + t.questions.length, 0);
+    const zt = Z === OT_SETS.zt, nTf = list[0].questions.filter((q) => q.kind === 'tf').length;
+    if (zt) return h('section', { class: 'card stack ot-final' }, h('h3', null, 'Závěrečný test nanečisto'),
+      h('p', { class: 'muted' }, `${list.length} ${plural(list.length, 'test', 'testy', 'testů')} ve stejné podobě jako závěrečný test: ${list[0].questions.length - nTf} stručných odpovědí a ${nTf} tvrzení ano/ne ze všech 13 přednášek, data podle posledních přednášek. Uvnitř sady se žádná otázka neopakuje.`),
+      h('div', { class: 'cp-list' }, list.map(row)));
     return h('section', { class: 'card stack' }, h('h3', null, 'Testy podle SE_102 (T5)'),
       h('p', { class: 'muted' }, `${list.length} ${plural(list.length, 'test', 'testy', 'testů')} ve stejné podobě jako písemka SE_102 test T5: stručné otevřené odpovědi a podobný mix témat. Dohromady ${total} otázek a žádná se neopakuje. Odpovědi napíšeš, po odevzdání je porovnáš se vzorovými a přidělíš si body.`),
-      h('div', { class: 'cp-list' }, list.map((t) => {
+      h('div', { class: 'cp-list' }, list.map(row)));
+    function row(t) {
         const r = (S.ot || {})[t.id], d = otDraft(t), started = d && !d.sub && Object.values(d.ans || {}).some((v) => String(v).trim());
-        return h('a', { class: 'cp-row', href: '#otest-' + t.n }, h('span', { class: 'mono' }, t.n), h('span', { class: 't' }, `Test ${t.n}`, h('span', { class: 'muted' }, ` · ${t.questions.length} otázek`)), h('b', { class: 'num' }, r ? r.best + ' %' : '–'),
+        return h('a', { class: 'cp-row', href: Z.href + t.n }, h('span', { class: 'mono' }, t.n), h('span', { class: 't' }, `${Z.name} ${t.n}`, h('span', { class: 'muted' }, ` · ${t.questions.length} otázek`)), h('b', { class: 'num' }, r ? r.best + ' %' : '–'),
           started ? h('span', { class: 'pill' }, 'rozepsáno') : r ? (r.best >= 60 ? h('span', { class: 'pill ok' }, icon('check')) : h('span', { class: 'pill' }, 'znovu')) : h('span', { class: 'pill' }, 'spustit'));
-      })));
+    }
   }
-  function viewOpenTest(main, T) {
-    const qs = T.questions;
+  function viewOpenTest(main, T, Z = OT_SETS.se) {
+    const qs = T.questions, all = Z.list();
     const fresh = () => ({ ans: {}, gr: {}, sub: false, saved: false, base: 0 });
     let D = Object.assign(fresh(), otDraft(T) || {});
     const keep = () => { try { localStorage.setItem(otKey(T), JSON.stringify(D)); } catch (e) { /* ignore */ } };
-    const next = openTestByN(T.n + 1);
+    const next = all.find((t) => t.n === T.n + 1);
     const qline = (q, i) => h('div', { class: 'ot-t' }, h('span', { class: 'mono' }, i + 1 + '.'), h('span', { html: mdInline(q.q) }));
     const wrap = h('div', { class: 'wrap' });
     main.append(wrap);
@@ -1462,16 +1475,23 @@
     function draw() {
       wrap.replaceChildren(
         h('a', { class: 'back', href: '#test' }, icon('left'), 'Test nanečisto'),
-        h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, 'SE_102 · test nanečisto'), h('h2', null, `Test ${T.n} z ${C.openTests.length}`),
+        h('div', { class: 'page-head' }, h('span', { class: 'eyebrow' }, Z.eyebrow), h('h2', null, `${Z.name} ${T.n} z ${all.length}`),
           D.sub ? null : h('p', null, `${qs.length} otázek. Odpovídej stručně jako v písemce, stačí klíčová slova. Rozepsané odpovědi se průběžně ukládají v tomto zařízení.`)),
         ...(D.sub ? review() : write()));
     }
     // numbered questions like on the T5 paper
     function paper(render) {
-      return h('div', { class: 'card stack ot-paper' }, h('h3', { class: 'ot-head' }, 'Doplňte stručnou odpověď:'), qs.map(render));
+      const open = qs.filter((q) => q.kind !== 'tf'), tf = qs.filter((q) => q.kind === 'tf');
+      return h('div', { class: 'card stack ot-paper' }, h('h3', { class: 'ot-head' }, 'Doplňte stručnou odpověď:'), open.map((q) => render(q, qs.indexOf(q))),
+        tf.length ? [h('h3', { class: 'ot-head' }, 'Rozhodněte, zda tvrzení platí (ano / ne):'), tf.map((q) => render(q, qs.indexOf(q)))] : null);
     }
     function write() {
       const sheet = paper((q, i) => {
+        if (q.kind === 'tf') {
+          const seg = h('div', { class: 'seg ot-tf', role: 'group', 'aria-label': `Odpověď na otázku ${i + 1}` });
+          [['ano', 'Ano'], ['ne', 'Ne']].forEach(([v, l]) => seg.append(h('button', { type: 'button', 'aria-pressed': String(D.ans[q.id] === v), onclick: (e) => { D.ans[q.id] = v; keep(); $$('button', seg).forEach((x) => x.setAttribute('aria-pressed', String(x === e.currentTarget))); } }, l)));
+          return h('div', { class: 'ot-q' }, qline(q, i), seg);
+        }
         const input = h('textarea', { class: 'ot-in', rows: 1, 'aria-label': `Odpověď na otázku ${i + 1}`, placeholder: 'Odpověď…', autocapitalize: 'off' });
         input.value = D.ans[q.id] || '';
         const fit = () => { input.style.height = 'auto'; input.style.height = input.scrollHeight + 3 + 'px'; };
@@ -1493,7 +1513,7 @@
       // graded automatically with tolerance for typos, endings and diacritics (otScore); the student can still change the points
       qs.forEach((q) => {
         const a = String(D.ans[q.id] || '').trim();
-        const g = !a ? 0 : otScore(q, a) ?? (norm(a) === norm(q.a) ? 1 : null);
+        const g = !a ? 0 : q.kind === 'tf' ? (a === q.a ? 1 : 0) : otScore(q, a) ?? (norm(a) === norm(q.a) ? 1 : null);
         if (g != null) { D.gr[q.id] = g; D.auto[q.id] = true; }
       });
       keep(); draw(); window.scrollTo(0, 0);
@@ -1506,12 +1526,12 @@
         const p = pts(), sc = pct(p / qs.length), l = left();
         const grade = sc >= 90 ? '1 – Výborně' : sc >= 75 ? '2 – Velmi dobře' : sc >= 60 ? '3 – Dobře' : '4 – Nedostatečně';
         hero.replaceChildren(ring(l ? 0 : p / qs.length, l ? '?' : sc + ' %', l ? 'transparent' : null),
-          h('div', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'eyebrow' }, 'Výsledek testu ' + T.n),
+          h('div', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'eyebrow' }, 'Výsledek: ' + Z.name.toLowerCase() + ' ' + T.n),
             h('div', { class: 'grade' }, l ? `Oprav ještě ${l} ${plural(l, 'odpověď', 'odpovědi', 'odpovědí')}` : `${fmtPts(p)} z ${qs.length} bodů`),
             l ? h('p', { class: 'muted' }, 'Porovnej svou odpověď se vzorovou a přiděl si celý bod, půl bodu, nebo nic.') : h('div', null, 'Podle stupnice předmětu: ', h('b', null, grade)),
             h('p', { class: 'muted', style: 'font-size:var(--t-sm)' }, 'Opraveno automaticky: překlepy, chybějící diakritika, jiné koncovky ani pořadí slov nevadí. Když s hodnocením nesouhlasíš, změň body u otázky.'),
             h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', onclick: () => { D = fresh(); keep(); draw(); window.scrollTo(0, 0); } }, 'Napsat znovu'),
-              next ? h('a', { class: 'btn primary', href: '#otest-' + next.n }, `Test ${next.n}`, icon('right')) : h('a', { class: 'btn primary', href: '#test' }, 'Všechny testy'))));
+              next ? h('a', { class: 'btn primary', href: Z.href + next.n }, `${Z.name} ${next.n}`, icon('right')) : h('a', { class: 'btn primary', href: '#test' }, 'Všechny testy'))));
       };
       // once everything is graded the result is saved; regrading later rewrites the same attempt
       const commit = () => {
@@ -1534,7 +1554,7 @@
         };
         card.append(qline(q, i),
           h('div', { class: 'ot-ans' }, h('span', { class: 'eyebrow' }, 'Tvoje odpověď'), mine ? h('div', { class: 'ot-mine' }, mine) : h('div', { class: 'muted' }, 'nevyplněno')),
-          h('div', { class: 'ot-ans ot-model' }, h('span', { class: 'eyebrow' }, 'Vzorová odpověď'), h('b', { html: mdInline(q.a) }), q.note ? h('div', { class: 'muted', html: mdInline(q.note) }) : null),
+          h('div', { class: 'ot-ans ot-model' }, h('span', { class: 'eyebrow' }, 'Vzorová odpověď'), h('b', { html: mdInline(q.kind === 'tf' ? (q.a === 'ano' ? 'Ano, platí.' : 'Ne, neplatí.') : q.a) }), q.note ? h('div', { class: 'muted', html: mdInline(q.note) }) : null),
           how, h('div', { class: 'seg ot-grade', role: 'group', 'aria-label': `Body za otázku ${i + 1}` }, btns));
         paint();
         return card;
